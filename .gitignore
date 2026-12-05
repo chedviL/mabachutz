@@ -1,0 +1,10 @@
+node_modules/
+dist/
+bin/
+obj/
+.angular/
+.env
+.env.*
+!.env.example
+**/appsettings.Secrets.json
+.claude/settings.local.json
