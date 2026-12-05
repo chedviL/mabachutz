@@ -8,3 +8,4 @@ obj/
 !.env.example
 **/appsettings.Secrets.json
 .claude/settings.local.json
+.claude/cloude-code-toolbox-*.md
