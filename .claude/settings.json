@@ -47,8 +47,7 @@
       "PowerShell(Remove-Item *)"
     ],
     "deny": [
-      "Read(./.env)",
-      "Read(./.env.*)",
+    
       "Read(./**/.env)",
       "Read(./**/appsettings.Secrets.json)"
     ]

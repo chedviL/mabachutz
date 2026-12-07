@@ -1,0 +1,189 @@
+import { type AdvisorResponse, type AskRequest, type Block, type Place, ilParts, isClosed, type ClosedWindow } from "@mabachutz/core";
+import { detectIntent, type Intent } from "./intents.js";
+import { findPlaces } from "./places.js";
+import { systemPrompt } from "./prompt.js";
+import { type AIProvider, QuotaError, type Turn } from "./provider.js";
+import { OUT_OF_SCOPE, templateAnswer } from "./templates.js";
+import { type DataStore, TOOL_DEFS, Tools, sourcesUsed } from "./tools.js";
+import { validateAnswer } from "./validate.js";
+import { parseWhen, type When } from "./when.js";
+
+export * from "./provider.js";
+export * from "./hebrew.js";
+export * from "./intents.js";
+export * from "./places.js";
+export * from "./when.js";
+export * from "./validate.js";
+export { Tools, Ledger, TOOL_DEFS, type DataStore, type ToolDef } from "./tools.js";
+export { FactBook } from "./v2/book.js";
+export { buildBrief, type Brief, type BriefInput } from "./v2/brief.js";
+export { ToolsV2, TOOL_DEFS_V2 } from "./v2/tools.js";
+export type { StoreV2 } from "./v2/store.js";
+
+const MAX_ROUNDS = 4;
+
+export type AskDeps = { store: DataStore; ai: AIProvider | null; closed: ClosedWindow[]; timeoutMs?: number };
+
+const toCtxPlace = (p: Place) => ({ cell: p.cell, name: p.name, lat: p.lat, lon: p.lon, id: p.id });
+
+/** הלב: POST /ask (spec 17.3 → 17.4) */
+export async function ask(req: AskRequest, deps: AskDeps): Promise<AdvisorResponse> {
+  const { store } = deps;
+  const now = store.now;
+  if (isClosed(now, deps.closed)) return { blocks: [{ type: "headline", text: "האתר אינו פעיל בשבת ובחג." }], actions: [], intent: "closed", fallback: true, closed: true };
+
+  const lastUser = [...req.history].reverse().find((h) => h.role === "user")?.text ?? "";
+  let intent: Intent = detectIntent(req.q);
+  const isFollowup = req.history.length > 0 && /^\s*(ו|ומה|ואם|ומתי|ואיך|ופה|ושם)/.test(req.q);
+  if (intent === "out_of_scope" && isFollowup) intent = detectIntent(lastUser);
+  if (intent === "out_of_scope" && !isFollowup) return { blocks: OUT_OF_SCOPE, actions: [], intent, fallback: false };
+
+  // ---- מקום (5.6): מהשאלה ← מההקשר ← הבהרה ----
+  const matches = findPlaces(req.q, store.places);
+  const amb = matches.find((m) => "ambiguous" in m);
+  const chosen = amb && "ambiguous" in amb && req.context.place ? amb.ambiguous.find((p) => p.cell === req.context.place!.cell) : undefined;
+  if (chosen) matches.splice(matches.indexOf(amb!), 1, { place: chosen });
+  else if (amb && "ambiguous" in amb) {
+    return {
+      blocks: [{ type: "clarify", text: `לאיזה ${amb.text} הכוונה?`, options: amb.ambiguous.map((p) => ({ label: p.name, value: p.id })) }],
+      actions: [], intent, fallback: false,
+    };
+  }
+  const named = matches.flatMap((m) => ("place" in m ? [m.place] : []));
+  const ctxPlace = req.context.place
+    ? store.places.find((p) => p.cell === req.context.place!.cell && p.name === req.context.place!.name) ??
+      { id: `pt_${req.context.place.cell}`, name: req.context.place.name, alt: [], lat: req.context.place.lat, lon: req.context.place.lon, kind: "neighborhood" as const, cell: req.context.place.cell }
+    : null;
+  const mainPlace = named[0] ?? ctxPlace;
+  if (!mainPlace && intent !== "where") {
+    return {
+      blocks: [{ type: "clarify", text: "איפה אתם?", options: [{ label: "📍 המיקום שלי", value: "__geo" }, { label: "הקלדת ישוב", value: "__type" }] }],
+      actions: [], intent, fallback: false,
+    };
+  }
+
+  // ---- זמן ----
+  const ctxWhen: When | null = req.context.time ? { from: req.context.time.from, to: req.context.time.to, label: "" } : null;
+  const when = parseWhen(req.q, now, ctxWhen) ?? (isFollowup ? ctxWhen : null);
+
+  const tools = new Tools(store, req.profile);
+  if (ctxPlace) tools.usedPlaces.set(ctxPlace.id, ctxPlace);
+  for (const p of named) tools.usedPlaces.set(p.id, p);
+
+  const allowed = numbersIn(req.q);
+  const results: Record<string, any> = {};
+  const runTool = async (name: string, args: Record<string, any>) => { const r = await tools.run(name, args); results[name] = r; return r; };
+
+  // ---- AI ----
+  let answer: { blocks: Block[]; actions: unknown[] } | null = null;
+  let fallback = false;
+  if (deps.ai) {
+    try {
+      answer = await withTimeout(runAI(), deps.timeoutMs ?? 12_000);
+    } catch (e) {
+      console.warn("advisor AI failed:", (e as Error).message);
+      if (e instanceof QuotaError) fallback = true;
+    }
+  }
+
+  async function runAI() {
+    const ai = deps.ai!;
+    const ctxDesc = [
+      mainPlace ? `מקום: ${mainPlace.name} (id=${mainPlace.id})` : "אין מקום",
+      named.length > 1 ? `מקומות נוספים בשאלה: ${named.slice(1).map((p) => `${p.name} (id=${p.id})`).join(", ")}` : "",
+      when ? `זמן: ${when.label || ""} ${when.from}${when.to ? ` עד ${when.to}` : ""}` : "זמן: עכשיו",
+      req.context.layer ? `שכבה: ${req.context.layer}` : "",
+    ].filter(Boolean).join(" · ");
+    const prof = [req.profile.cold === "sensitive" ? "קר להם בקלות" : req.profile.cold === "warm" ? "חם להם בקלות" : "", req.profile.kids ? "יש ילדים" : ""].filter(Boolean).join(", ") || "אין";
+    const nowP = ilParts(now);
+    const sys = systemPrompt({ nowLabel: `${String(nowP.hour).padStart(2, "0")}:${String(nowP.minute).padStart(2, "0")}`, today: nowP.date, context: ctxDesc, profile: prof, summary: req.summary });
+    const turns: Turn[] = [];
+    for (const h of req.history.slice(-8)) turns.push(h.role === "user" ? { role: "user", text: h.text } : { role: "model", text: h.text });
+    turns.push({ role: "user", text: req.q });
+
+    for (let round = 0; round < MAX_ROUNDS; round++) {
+      const reply = await ai.generate(sys, turns, TOOL_DEFS, { json: true });
+      if (reply.calls?.length) {
+        turns.push({ role: "model", calls: reply.calls });
+        const rs = [];
+        for (const c of reply.calls) rs.push({ name: c.name, result: await runTool(c.name, c.args as Record<string, any>) });
+        turns.push({ role: "tool", results: rs });
+        continue;
+      }
+      const parsed = parseJson(reply.text ?? "");
+      if (!parsed) throw new Error("bad JSON from model");
+      const blocks: Block[] = [{ type: "headline", text: String(parsed.headline ?? "") }];
+      if (parsed.text) blocks.push({ type: "text", text: String(parsed.text) });
+      const v = validateAnswer(blocks, Array.isArray(parsed.actions) ? parsed.actions : [], tools.ledger, allowed);
+      if (!v.ok) {
+        if (round + 1 < MAX_ROUNDS && !(turns.at(-1) as any)?.retry) {
+          turns.push({ role: "model", text: reply.text ?? "" });
+          turns.push({ role: "user", text: `התשובה נפסלה: ${v.problems.join("; ")}. נסחו שוב, רק עם מספרים מתוצאות הכלים. JSON בלבד.` });
+          (turns.at(-1) as any).retry = true;
+          continue;
+        }
+        throw new Error(`validation: ${v.problems.join("; ")}`);
+      }
+      const fu = Array.isArray(parsed.followups) ? parsed.followups.slice(0, 2).map(String) : [];
+      return { blocks: [...v.blocks, ...(fu.length ? [{ type: "followups" as const, items: fu }] : [])], actions: v.actions };
+    }
+    throw new Error("too many rounds");
+  }
+
+  // ---- נפילה לתבנית (9.8 / 9.12) ----
+  if (!answer) {
+    fallback = true;
+    const p = mainPlace;
+    const from = when?.from ?? now.toISOString();
+    const to = when?.to ?? new Date(Date.parse(from) + 6 * 3600_000).toISOString();
+    if (intent === "compare" && named.length >= 2) await runTool("compare_places", { places: named.slice(0, 3).map((x) => x.id), at: when?.from ?? now.toISOString() });
+    else if (p) {
+      if (intent === "clothing") await runTool("get_clothing", { place: p.id, from, to });
+      else if (intent === "rain") await runTool("get_rain_next", { place: p.id });
+      else if (intent === "activity") await runTool("get_activity_windows", { place: p.id, activity: /כביס|לתלות/.test(req.q) ? "laundry" : "walk", date: ilParts(new Date(from)).date });
+      else if (when && ilParts(new Date(when.from)).date !== ilParts(now).date) await runTool("get_daily", { place: p.id, days: 3 });
+      else await runTool("get_now", { place: p.id });
+    }
+    answer = { blocks: templateAnswer(intent, results, when?.label ?? ""), actions: defaultActions(intent, named, when, now) };
+  }
+
+  const blocks = [...answer.blocks];
+  const usedHourly = tools.hourlyAsked;
+  if (usedHourly && when?.to) blocks.splice(1, 0, { type: "hourly_chart", cell: usedHourly.cell, from: usedHourly.from, to: usedHourly.to });
+  const sources = sourcesUsed(tools.ran, store.meta.sources, now);
+  if (sources.length) blocks.push({ type: "sources", items: sources });
+
+  const newPlace = named[0] && named[0].cell !== req.context.place?.cell ? toCtxPlace(named[0]) : null;
+  let actions = answer.actions as AdvisorResponse["actions"];
+  // השרת מבטיח את הבסיס של 8.6 גם אם ה-AI שכח: מקום חדש ← fly_to, זמן חדש ← set_time
+  if (newPlace && !actions.some((a) => a.type === "fly_to" || a.type === "fit" || a.type === "compare") && named.length === 1) actions = [{ type: "fly_to", place: newPlace.id }, ...actions];
+  if (when && parseWhen(req.q, now, ctxWhen) && !actions.some((a) => a.type === "set_time")) actions = [...actions, { type: "set_time", from: when.from, ...(when.to ? { to: when.to } : {}) }];
+
+  return {
+    blocks, actions, intent, fallback, run: store.meta.run,
+    place: newPlace ? { cell: newPlace.cell, name: newPlace.name, lat: newPlace.lat, lon: newPlace.lon } : null,
+    ...(when ? { time: { from: when.from, ...(when.to ? { to: when.to } : {}) } } : {}),
+  } as AdvisorResponse;
+}
+
+function defaultActions(intent: Intent, named: Place[], when: When | null, now: Date): AdvisorResponse["actions"] {
+  const a: AdvisorResponse["actions"] = [];
+  if (intent === "compare" && named.length >= 2) a.push({ type: "compare", places: named.slice(0, 3).map((p) => p.id) });
+  if (intent === "where") a.push({ type: "show_layer", layer: "rain" }, { type: "fit", israel: true }, { type: "set_time", from: now.toISOString() });
+  if (intent === "rain" && !when) a.push({ type: "show_layer", layer: "rain" });
+  return a;
+}
+
+function numbersIn(s: string): number[] {
+  return [...s.matchAll(/\d+(?:\.\d+)?/g)].map((m) => Number(m[0]));
+}
+
+function parseJson(t: string): Record<string, any> | null {
+  const m = t.match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  try { return JSON.parse(m[0]); } catch { return null; }
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
+}

@@ -1,0 +1,21 @@
+{
+  "name": "@mabachutz/advisor",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "exports": {
+    ".": "./src/index.ts",
+    "./places": "./src/places.ts",
+    "./hebrew": "./src/hebrew.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@mabachutz/core": "*"
+  },
+  "devDependencies": {
+    "@mabachutz/pipeline": "*"
+  }
+}

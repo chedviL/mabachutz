@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Assistant Variable", system-ui, sans-serif;
+  --font-display: "Rubik Variable", "Assistant Variable", system-ui, sans-serif;
+}
+
+/* spec 15.2 – הממשק מקבל את הצבע של מזג האוויר והשעה */
+:root {
+  --atm-sky: #cfe4f4; --atm-sky2: #eef5fb; --atm-ink: #10243a; --atm-soft: #4a5d72; --atm-accent: #1f6fb2;
+  --glass: rgba(255, 255, 255, 0.72); --glass-line: rgba(255, 255, 255, 0.6);
+  --outside: #c8d6e3; --land: #f3efe6; --coast: #8aa0b5;
+  color-scheme: light;
+}
+[data-atm="day"]     { --atm-sky: #bfe0f7; --atm-sky2: #f2f8fd; --atm-accent: #1769aa; --outside: #c4d7e8; --land: #f5f1e8; }
+[data-atm="morning"] { --atm-sky: #d6e9f6; --atm-sky2: #fbf3ea; --atm-accent: #2a72b0; --outside: #cfdeea; --land: #f6efe4; }
+[data-atm="rain"]    { --atm-sky: #8ea3b8; --atm-sky2: #d7dee6; --atm-accent: #2f5f8f; --outside: #9fb0c1; --land: #e3e5e6; --atm-soft: #3f5164; }
+[data-atm="hot"]     { --atm-sky: #f4cf9c; --atm-sky2: #fbeedd; --atm-accent: #b4581d; --outside: #e8d3b4; --land: #f6eadb; }
+[data-atm="dust"]    { --atm-sky: #dcc39c; --atm-sky2: #f1e6d3; --atm-accent: #946229; --outside: #d8c3a2; --land: #efe3cd; }
+[data-atm="evening"] { --atm-sky: #8f86b8; --atm-sky2: #e2ddf0; --atm-accent: #5a4c9c; --outside: #a59fc4; --land: #ebe7f0; }
+[data-atm="night"]   {
+  --atm-sky: #0f1d36; --atm-sky2: #1b2c4a; --atm-ink: #eef3fa; --atm-soft: #b5c3d6; --atm-accent: #8fc1ff;
+  --glass: rgba(18, 30, 52, 0.78); --glass-line: rgba(255, 255, 255, 0.12);
+  --outside: #0d1a2f; --land: #22324d; --coast: #4d6585; color-scheme: dark;
+}
+
+html, body, #root { height: 100%; margin: 0; }
+body {
+  font-family: var(--font-sans); color: var(--atm-ink); font-size: 16.5px;
+  background: linear-gradient(180deg, var(--atm-sky), var(--atm-sky2));
+  transition: background 1.5s ease, color 1.5s ease;
+  -webkit-font-smoothing: antialiased; overscroll-behavior: none;
+}
+.font-display { font-family: var(--font-display); }
+.glass {
+  background: var(--glass); border: 1px solid var(--glass-line);
+  backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 10px 40px rgba(16, 36, 58, 0.18);
+  transition: background 1.5s ease;
+}
+.text-soft { color: var(--atm-soft); }
+.text-accent { color: var(--atm-accent); }
+.bg-accent { background: var(--atm-accent); }
+.ring-accent:focus-visible { outline: 3px solid var(--atm-accent); outline-offset: 2px; }
+.chip {
+  border: 1px solid color-mix(in srgb, var(--atm-accent) 35%, transparent);
+  background: color-mix(in srgb, var(--atm-accent) 8%, transparent);
+  color: var(--atm-ink); border-radius: 999px; padding: 0.45rem 0.9rem; font-size: 0.95rem; min-height: 40px;
+  transition: background 0.2s;
+}
+.chip:hover { background: color-mix(in srgb, var(--atm-accent) 18%, transparent); }
+.divide { border-top: 1px solid color-mix(in srgb, var(--atm-ink) 10%, transparent); }
+.num { font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; display: inline-block; }
+.scroll-thin { scrollbar-width: thin; }
+
+/* תוויות ערים על המפה */
+.city-label { pointer-events: none; text-align: center; line-height: 1.1; text-shadow: 0 1px 2px var(--land), 0 0 6px var(--land); color: var(--atm-ink); }
+.city-label b { font-family: var(--font-display); font-weight: 600; font-size: 15px; }
+.city-label span { display: block; font-size: 11.5px; color: var(--atm-soft); }
+.city-label.t2, .city-label.t3 { display: none; }
+[data-tier="2"] .city-label.t2, [data-tier="3"] .city-label.t2, [data-tier="3"] .city-label.t3 { display: block; }
+.pin { width: 22px; height: 22px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--atm-accent); border: 3px solid white; box-shadow: 0 3px 10px rgba(0,0,0,.3); }
+.pin-num { width: 28px; height: 28px; border-radius: 50%; background: var(--atm-accent); color: white; display: grid; place-items: center; font-weight: 700; border: 3px solid white; box-shadow: 0 3px 10px rgba(0,0,0,.3); }
+
+input[type="range"].tl { -webkit-appearance: none; appearance: none; background: transparent; width: 100%; height: 32px; cursor: pointer; }
+input[type="range"].tl::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--atm-ink) 18%, transparent); }
+input[type="range"].tl::-moz-range-track { height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--atm-ink) 18%, transparent); }
+input[type="range"].tl::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%; background: var(--atm-accent); border: 3px solid white; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+input[type="range"].tl::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--atm-accent); border: 3px solid white; }
+
+@keyframes breathe { 0%,100% { transform: scale(1); opacity: .9 } 50% { transform: scale(1.08); opacity: 1 } }
+.breathe { animation: breathe 2.4s ease-in-out infinite; }
+@keyframes dots { 0%,80%,100% { opacity: .2 } 40% { opacity: 1 } }
+.dot { animation: dots 1.2s infinite; } .dot:nth-child(2) { animation-delay: .2s } .dot:nth-child(3) { animation-delay: .4s }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+.maplibregl-ctrl-attrib { font-size: 11px; }

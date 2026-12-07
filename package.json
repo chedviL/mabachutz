@@ -1,0 +1,36 @@
+{
+  "name": "mabachutz",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "data/pipeline",
+    "tests/advisor-eval"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run dev --workspace apps/web",
+    "dev:api": "npm run dev --workspace apps/api",
+    "data": "npm run run --workspace data/pipeline",
+    "build": "npm run build --workspace apps/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "e2e": "playwright test -c tests/e2e/playwright.config.ts",
+    "keys:check": "tsx scripts/keys-check.ts",
+    "models:check": "tsx scripts/models.ts gemini-3.5-flash-lite gemini-3.1-flash-lite gemini-3.5-flash",
+    "worlds": "npm run worlds --workspace data/pipeline -- && npm run export --workspace tests/advisor-eval",
+    "brief": "tsx scripts/brief.ts",
+    "eval": "npm run eval --workspace tests/advisor-eval --"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9",
+    "vitest": "^5.1.2"
+  }
+}

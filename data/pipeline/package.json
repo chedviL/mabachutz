@@ -1,0 +1,22 @@
+{
+  "name": "@mabachutz/pipeline",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "scripts": {
+    "run": "tsx src/run.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "worlds": "tsx src/worlds/cli.ts"
+  },
+  "dependencies": {
+    "@mabachutz/core": "*"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.0"
+  },
+  "exports": {
+    "./worlds": "./src/worlds/index.ts",
+    "./build": "./src/build.ts"
+  }
+}

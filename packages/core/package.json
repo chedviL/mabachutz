@@ -1,0 +1,20 @@
+{
+  "name": "@mabachutz/core",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*/index.ts",
+    "./node-env/pool": "./src/node-env/pool.ts",
+    "./node-env/file-store": "./src/node-env/file-store.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.1.0",
+    "@hebcal/core": "^6.17.0"
+  }
+}

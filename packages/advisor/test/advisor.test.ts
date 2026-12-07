@@ -1,0 +1,98 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import type { AskRequest, Cell, Place } from "@mabachutz/core";
+import { Ledger, ask, detectIntent, findPlaces, parseWhen, unbackedNumbers, type AIProvider } from "../src/index.js";
+
+const OUT = join(__dirname, "../../../data/out/v1");
+const places: Place[] = JSON.parse(readFileSync(join(OUT, "places.json"), "utf8"));
+const meta = JSON.parse(readFileSync(join(OUT, "meta.json"), "utf8"));
+const store = {
+  places, meta, now: new Date(meta.run),
+  getCell: async (id: string) => (readdirSync(join(OUT, "cells")).includes(`${id}.json`) ? (JSON.parse(readFileSync(join(OUT, "cells", `${id}.json`), "utf8")) as Cell) : null),
+};
+const req = (q: string, extra: Partial<AskRequest> = {}): AskRequest => ({ q, context: { place: null, compare: [], time: null, layer: null }, history: [], summary: "", profile: {}, ...extra });
+const NOW = new Date("2026-12-07T06:30:00Z"); // 08:30 בישראל, יום שני
+
+describe("hebrew parsing", () => {
+  it("places with prefixes and multi-word", () => {
+    const m = findPlaces("מה ללבוש מחר בבית שמש?", places);
+    expect(m).toEqual([{ place: expect.objectContaining({ id: "beit-shemesh" }) }]);
+    expect(findPlaces("איפה נעים יותר, בירושלים או בבית שמש", places).length).toBe(2);
+  });
+  it("ambiguous ב\"ש", () => {
+    expect(findPlaces('מה בב"ש', places)[0]).toHaveProperty("ambiguous");
+  });
+  it("time: range 08–16, followup ואם בשש", () => {
+    const w = parseWhen("יוצאת בשמונה, חוזרת בארבע, מה לקחת?", NOW, null)!;
+    expect(w.label).toContain("08:00–16:00");
+    const f = parseWhen("ואם אני חוזרת בשש?", NOW, w)!;
+    expect(f.from).toBe(w.from);
+    expect(new Date(f.to!).getUTCHours()).toBe(16); // 18:00 IL
+  });
+  it("time: מחר בבוקר", () => {
+    const w = parseWhen("מה ללבוש מחר בבוקר", NOW, null)!;
+    expect(w.from).toBe("2026-12-08T05:00:00.000Z");
+  });
+  it("intents", () => {
+    expect(detectIntent("צריך מטריה?")).toBe("clothing");
+    expect(detectIntent("מתי נגמר הגשם?")).toBe("rain");
+    expect(detectIntent("איפה יורד גשם עכשיו?")).toBe("where");
+    expect(detectIntent("מה המתכון לעוגת שמרים")).toBe("out_of_scope");
+  });
+});
+
+describe("validation 9.8", () => {
+  it("flags unbacked numbers", () => {
+    const l = new Ledger(); l.add({ t: 11.4, at: "2026-12-07T13:00:00Z" });
+    expect(unbackedNumbers("11° בשעה 15:00", l, [])).toEqual([]);
+    expect(unbackedNumbers("בערך 19°", l, [])).toEqual([19]);
+  });
+});
+
+describe("ask – template mode (no AI)", () => {
+  const deps = { store, ai: null, closed: [] };
+  it("immediate question with place (20.2)", async () => {
+    const r = await ask(req("מה ללבוש מחר בירושלים?"), deps);
+    expect(r.blocks[0]!.type).toBe("headline");
+    expect(r.place?.name).toBe("ירושלים");
+    expect(r.actions.map((a) => a.type)).toEqual(expect.arrayContaining(["fly_to", "set_time"]));
+  });
+  it("no place → clarify with buttons", async () => {
+    const r = await ask(req("צריך מטריה?"), deps);
+    expect(r.blocks[0]).toMatchObject({ type: "clarify" });
+  });
+  it("out of scope", async () => {
+    expect((await ask(req("מי ראש הממשלה"), deps)).intent).toBe("out_of_scope");
+  });
+  it("closed on shabbat", async () => {
+    const r = await ask(req("מה ללבוש"), { ...deps, closed: [{ from: "2000-01-01T00:00:00Z", to: "2100-01-01T00:00:00Z", kind: "shabbat" }] });
+    expect(r.closed).toBe(true);
+  });
+  it("compare", async () => {
+    const r = await ask(req("איפה נעים יותר מחר, בירושלים או בבית שמש?"), deps);
+    expect(r.actions[0]).toMatchObject({ type: "compare" });
+  });
+});
+
+describe("ask – AI path with fake model", () => {
+  it("rejects invented number then falls back to template", async () => {
+    const fake: AIProvider = { generate: async (_s, turns) => turns.length === 1
+      ? { calls: [{ name: "get_now", args: { place: "jerusalem" } }] }
+      : { text: '{"headline":"בחוץ 99 מעלות","actions":[]}' } };
+    const r = await ask(req("כמה מעלות עכשיו בירושלים?"), { store, ai: fake, closed: [] });
+    expect(r.fallback).toBe(true);
+    expect(JSON.stringify(r.blocks)).not.toContain("99");
+  });
+  it("passes a backed answer, scrubs בטוח", async () => {
+    const fake: AIProvider = { generate: async (_s, turns) => {
+      const tool = turns.find((t) => t.role === "tool") as any;
+      if (!tool) return { calls: [{ name: "get_now", args: { place: "jerusalem" } }] };
+      const t = tool.results[0].result.temp;
+      return { text: JSON.stringify({ headline: `${t}° עכשיו, בטוח לצאת.`, text: "", followups: ["ומחר?"], actions: [] }) };
+    } };
+    const r = await ask(req("כמה מעלות עכשיו בירושלים?"), { store, ai: fake, closed: [] });
+    expect(r.fallback).toBe(false);
+    expect((r.blocks[0] as any).text).not.toContain("בטוח");
+  });
+});

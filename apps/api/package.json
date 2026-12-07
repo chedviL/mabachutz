@@ -1,0 +1,9 @@
+{
+  "name": "@mabachutz/api",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "scripts": { "dev": "tsx watch src/node.ts", "typecheck": "tsc --noEmit" },
+  "dependencies": { "@mabachutz/core": "*", "@mabachutz/advisor": "*", "hono": "^4.13.0", "@hono/node-server": "^1.19.0" },
+  "devDependencies": { "tsx": "^4.20.0" }
+}

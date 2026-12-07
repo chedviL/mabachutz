@@ -1,0 +1,243 @@
+/*
+ * מעבדת העיצוב – Design Tokens
+ * ─────────────────────────────
+ * שלוש שכבות, מהבסיס למעלה. רכיבים משתמשים **רק** בשכבה 3 (סמנטית).
+ *
+ *   1. פרימיטיביים לכל כיוון  [data-dir]           – פלטת בסיס, גופנים, רדיוסים, עומק
+ *   2. אווירה                  [data-wx] [data-tod] [data-season] – גוונים שמתערבבים פנימה
+ *   3. סמנטיים                 .lab-theme                    – ink / surface / accent / map-* …
+ *
+ * עוצמת האווירה נקבעת לכל כיוון (--atm-mix, --accent-dyn), כך שאותו מזג אוויר
+ * נוגע בעדינות ב-Soft וב-Earth, ובולט יותר ב-Modern Living – בלי לשכתב רכיב אחד.
+ *
+ * צבעי המקור רשומים ב-@property כדי שהמעבר בין אווירות יהיה הדרגתי (spec 15.2: שנייה וחצי).
+ */
+
+/* ── רישום משתנים שעוברים מעבר הדרגתי ─────────────────────────────── */
+@property --base-sky { syntax: "<color>"; inherits: true; initial-value: #e5ebef; }
+@property --base-sky-2 { syntax: "<color>"; inherits: true; initial-value: #f5f7f8; }
+@property --base-surface { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
+@property --base-surface-2 { syntax: "<color>"; inherits: true; initial-value: #f1f3f5; }
+@property --base-ink { syntax: "<color>"; inherits: true; initial-value: #14202c; }
+@property --base-ink-soft { syntax: "<color>"; inherits: true; initial-value: #4b5a68; }
+@property --base-line { syntax: "<color>"; inherits: true; initial-value: #d8dee3; }
+@property --base-accent { syntax: "<color>"; inherits: true; initial-value: #2c6896; }
+@property --base-on-accent { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
+@property --map-land-base { syntax: "<color>"; inherits: true; initial-value: #ecebe5; }
+@property --map-outside-base { syntax: "<color>"; inherits: true; initial-value: #dbe5ec; }
+@property --map-water-base { syntax: "<color>"; inherits: true; initial-value: #c5d8e6; }
+@property --map-shadow-base { syntax: "<color>"; inherits: true; initial-value: #5f7487; }
+@property --map-light-base { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
+@property --wx-tint { syntax: "<color>"; inherits: true; initial-value: #f3e4bd; }
+@property --wx-accent { syntax: "<color>"; inherits: true; initial-value: #b7791f; }
+@property --tod-tint { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
+@property --season-tint { syntax: "<color>"; inherits: true; initial-value: #dfe5d2; }
+@property --atm-mix { syntax: "<percentage>"; inherits: true; initial-value: 16%; }
+@property --accent-dyn { syntax: "<percentage>"; inherits: true; initial-value: 15%; }
+
+/* ══════════════════════════════════════════════════════════════════
+   1. פרימיטיביים – שלושה כיוונים
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ── 1א. Soft Atmosphere – בהיר, אוורירי, כחול ואבן ─────────────── */
+[data-dir="soft"] {
+  --face-display: "Heebo Variable", "Assistant Variable", system-ui, sans-serif;
+  --face-text: "Assistant Variable", system-ui, sans-serif;
+  --w-display: 300; --w-num: 200; --w-title: 500; --w-strong: 650;
+  --track-display: -0.02em; --track-label: 0.01em;
+  --r-panel: 28px; --r-card: 20px; --r-control: 999px; --r-chip: 999px;
+  --glass-alpha: 66%; --glass-blur: 24px; --glass-sat: 1.5;
+  --hair: 1px;
+  --elev-1: 0 1px 2px rgb(20 50 80 / 0.06), 0 6px 18px -8px rgb(20 50 80 / 0.18);
+  --elev-2: 0 1px 0 rgb(255 255 255 / 0.55) inset, 0 24px 60px -24px rgb(20 50 80 / 0.38);
+  --atm-mix: 18%; --accent-dyn: 18%; --season-mix: 32%;
+  --relief: 1.9; --relief-shade: 0.42; --pitch: 42;
+
+  --base-sky: #dce8f1; --base-sky-2: #f3f6f8; --base-surface: #fbfcfd; --base-surface-2: #eef3f6;
+  --base-ink: #13263a; --base-ink-soft: #485d70; --base-line: #d3dde5;
+  --base-accent: #2c6896; --base-on-accent: #ffffff;
+  --map-land-base: #edece6; --map-outside-base: #dae4eb; --map-water-base: #c3d6e4;
+  --map-shadow-base: #5a7186; --map-light-base: #ffffff;
+
+  --ramp-t1: #6f9cc6; --ramp-t2: #a9cae0; --ramp-t3: #ece7d6; --ramp-t4: #efc49a; --ramp-t5: #d98d66;
+  --ramp-r1: #8dbbe2; --ramp-r2: #3f82c2; --ramp-r3: #244f8f;
+  --ramp-cloud: #ffffff; --ramp-dust: #cfa86d;
+}
+[data-dir="soft"][data-tod="night"] {
+  --base-sky: #0f1b2b; --base-sky-2: #182739; --base-surface: #132133; --base-surface-2: #1a2b40;
+  --base-ink: #eaf1f7; --base-ink-soft: #a7b9ca; --base-line: #2b3e55;
+  --base-accent: #8cc0ea; --base-on-accent: #0b1826;
+  --map-land-base: #1f2d3e; --map-outside-base: #0c1522; --map-water-base: #10263c;
+  --map-shadow-base: #03070c; --map-light-base: #3e5671;
+  --ramp-cloud: #8a9bb0;
+  --elev-2: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 24px 60px -20px rgb(0 0 0 / 0.6);
+}
+
+/* ── 1ב. Earth & Air – טבעי, מעושן, מרווה ואבן, עריכתי ─────────── */
+[data-dir="earth"] {
+  --face-display: "Frank Ruhl Libre Variable", "Times New Roman", serif;
+  --face-text: "Assistant Variable", system-ui, sans-serif;
+  --w-display: 400; --w-num: 300; --w-title: 600; --w-strong: 650;
+  --track-display: -0.01em; --track-label: 0.04em;
+  --r-panel: 16px; --r-card: 12px; --r-control: 10px; --r-chip: 8px;
+  --glass-alpha: 90%; --glass-blur: 14px; --glass-sat: 1.1;
+  --hair: 1px;
+  --elev-1: 0 1px 0 rgb(40 40 30 / 0.06);
+  --elev-2: 0 1px 1px rgb(40 40 30 / 0.06), 0 18px 40px -22px rgb(40 40 30 / 0.4);
+  --atm-mix: 10%; --accent-dyn: 8%; --season-mix: 45%;
+  --relief: 2.3; --relief-shade: 0.55; --pitch: 48;
+
+  --base-sky: #e3e2da; --base-sky-2: #f1efe8; --base-surface: #f8f6f0; --base-surface-2: #eceae1;
+  --base-ink: #22261f; --base-ink-soft: #545a4e; --base-line: #d5d1c4;
+  --base-accent: #4a6650; --base-on-accent: #ffffff;
+  --map-land-base: #e5e0d1; --map-outside-base: #d3d4cc; --map-water-base: #b6c5c1;
+  --map-shadow-base: #5f5d4e; --map-light-base: #fbf7ea;
+
+  --ramp-t1: #7e9ba7; --ramp-t2: #b7c8bf; --ramp-t3: #e8dfc8; --ramp-t4: #dab489; --ramp-t5: #b5704f;
+  --ramp-r1: #9bb7bc; --ramp-r2: #4f8094; --ramp-r3: #2c4c66;
+  --ramp-cloud: #fbf8f0; --ramp-dust: #c39b62;
+}
+[data-dir="earth"][data-tod="night"] {
+  --base-sky: #161816; --base-sky-2: #1f221f; --base-surface: #1b1e1b; --base-surface-2: #242823;
+  --base-ink: #efece3; --base-ink-soft: #b6b1a3; --base-line: #353a34;
+  --base-accent: #a8c3a2; --base-on-accent: #161d17;
+  --map-land-base: #262a24; --map-outside-base: #111311; --map-water-base: #1a2627;
+  --map-shadow-base: #040504; --map-light-base: #4b5146;
+  --ramp-cloud: #8f9488;
+  --elev-2: 0 1px 1px rgb(0 0 0 / 0.3), 0 18px 40px -18px rgb(0 0 0 / 0.65);
+}
+
+/* ── 1ג. Modern Living – בסיס ניטרלי מינימלי, אווירה דינמית ────── */
+[data-dir="living"] {
+  --face-display: "Rubik Variable", "Heebo Variable", system-ui, sans-serif;
+  --face-text: "Heebo Variable", "Assistant Variable", system-ui, sans-serif;
+  --w-display: 400; --w-num: 300; --w-title: 500; --w-strong: 600;
+  --track-display: -0.035em; --track-label: 0.02em;
+  --r-panel: 22px; --r-card: 14px; --r-control: 14px; --r-chip: 999px;
+  --glass-alpha: 82%; --glass-blur: 30px; --glass-sat: 1.8;
+  --hair: 1px;
+  --elev-1: 0 1px 2px rgb(0 0 0 / 0.05);
+  --elev-2: 0 0 0 1px rgb(0 0 0 / 0.04), 0 30px 60px -30px rgb(0 0 0 / 0.35);
+  --atm-mix: 32%; --accent-dyn: 78%; --season-mix: 28%;
+  --relief: 1.7; --relief-shade: 0.38; --pitch: 38;
+
+  --base-sky: #eceef0; --base-sky-2: #f8f8f7; --base-surface: #ffffff; --base-surface-2: #f2f3f3;
+  --base-ink: #111316; --base-ink-soft: #4f545b; --base-line: #e1e3e5;
+  --base-accent: #1f2937; --base-on-accent: #ffffff;
+  --map-land-base: #efefec; --map-outside-base: #e2e4e6; --map-water-base: #cdd7df;
+  --map-shadow-base: #646a72; --map-light-base: #ffffff;
+
+  --ramp-t1: #5088c6; --ramp-t2: #a2c7e6; --ramp-t3: #f1ece1; --ramp-t4: #f3b97f; --ramp-t5: #e06a42;
+  --ramp-r1: #7cbcf7; --ramp-r2: #2f7fe0; --ramp-r3: #283fae;
+  --ramp-cloud: #ffffff; --ramp-dust: #d2a463;
+}
+[data-dir="living"][data-tod="night"] {
+  --base-sky: #0e0f12; --base-sky-2: #17181c; --base-surface: #16171b; --base-surface-2: #1f2025;
+  --base-ink: #f2f2f0; --base-ink-soft: #b1b3b7; --base-line: #2d2f35;
+  --base-accent: #e9e9e6; --base-on-accent: #111316;
+  --map-land-base: #1d1f23; --map-outside-base: #0b0c0e; --map-water-base: #14202b;
+  --map-shadow-base: #000000; --map-light-base: #43474e;
+  --ramp-cloud: #8d9199;
+  --elev-2: 0 0 0 1px rgb(255 255 255 / 0.05), 0 30px 60px -24px rgb(0 0 0 / 0.7);
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   2. אווירה – מזג אוויר, שעה ועונה (משותף לכל הכיוונים)
+   ══════════════════════════════════════════════════════════════════ */
+[data-wx="sunny"]  { --wx-tint: #f5e3b4; --wx-accent: #a8681a; }
+[data-wx="cloudy"] { --wx-tint: #c4cbd2; --wx-accent: #4f6274; }
+[data-wx="rain"]   { --wx-tint: #7e93a8; --wx-accent: #2a5f8d; }
+[data-wx="cold"]   { --wx-tint: #b3cde4; --wx-accent: #2b6aa3; }
+[data-wx="hot"]    { --wx-tint: #f2b88f; --wx-accent: #a94b23; }
+[data-wx="dust"]   { --wx-tint: #dcc296; --wx-accent: #8a5f27; }
+
+[data-tod="morning"] { --tod-tint: #f7dccd; }
+[data-tod="noon"]    { --tod-tint: #ffffff; }
+[data-tod="evening"] { --tod-tint: #dcb2bf; }
+[data-tod="night"]   { --tod-tint: #121c30; }
+
+[data-season="winter"] { --season-tint: #cfdcc2; }
+[data-season="spring"] { --season-tint: #d6e2b8; }
+[data-season="summer"] { --season-tint: #eedcae; }
+[data-season="autumn"] { --season-tint: #e6cfa6; }
+
+/* ══════════════════════════════════════════════════════════════════
+   3. סמנטיים – מה שהרכיבים צורכים
+   ══════════════════════════════════════════════════════════════════ */
+.lab-theme {
+  /* האווירה המשולבת: מזג אוויר + שעה (בלילה מזג האוויר עדין יותר) */
+  --atm: color-mix(in oklab, var(--wx-tint) 62%, var(--tod-tint));
+
+  --sky: color-mix(in oklab, var(--base-sky) calc(100% - var(--atm-mix)), var(--atm));
+  --sky-2: color-mix(in oklab, var(--base-sky-2) calc(100% - var(--atm-mix) / 2), var(--atm));
+  --surface: color-mix(in oklab, var(--base-surface) calc(100% - var(--atm-mix) / 4), var(--atm));
+  --surface-2: color-mix(in oklab, var(--base-surface-2) calc(100% - var(--atm-mix) / 3), var(--atm));
+  --glass: color-mix(in oklab, var(--surface) var(--glass-alpha), transparent);
+  --glass-strong: color-mix(in oklab, var(--surface) calc(var(--glass-alpha) + 10%), transparent);
+
+  --ink: var(--base-ink);
+  --ink-soft: var(--base-ink-soft);
+  --ink-faint: color-mix(in oklab, var(--base-ink-soft) 62%, var(--surface));
+  --line: color-mix(in oklab, var(--base-line) 82%, var(--atm));
+  --line-strong: color-mix(in oklab, var(--base-ink) 22%, var(--surface));
+
+  --accent: color-mix(in oklab, var(--base-accent) calc(100% - var(--accent-dyn)), var(--wx-accent));
+  --on-accent: var(--base-on-accent);
+  --accent-soft: color-mix(in oklab, var(--accent) 11%, var(--surface));
+  --accent-line: color-mix(in oklab, var(--accent) 35%, transparent);
+  --focus: color-mix(in oklab, var(--accent) 80%, var(--ink));
+
+  /* מצבים – תמיד עם מילה (spec 15.2) */
+  --warn-yellow: #b08100; --warn-orange: #c25a12; --warn-red: #b3261e;
+  --warn-bg: color-mix(in oklab, var(--warn-orange) 12%, var(--surface));
+
+  /* מפה */
+  --map-land: color-mix(in oklab,
+      color-mix(in oklab, var(--map-land-base) calc(100% - var(--season-mix)), var(--season-tint))
+      calc(100% - var(--atm-mix) / 2), var(--atm));
+  --map-outside: color-mix(in oklab, var(--map-outside-base) calc(100% - var(--atm-mix)), var(--atm));
+  --map-water: color-mix(in oklab, var(--map-water-base) calc(100% - var(--atm-mix) / 2), var(--atm));
+  --map-shadow: color-mix(in oklab, var(--map-shadow-base) 85%, var(--atm));
+  --map-light: color-mix(in oklab, var(--map-light-base) 85%, var(--atm));
+  --map-coast: color-mix(in oklab, var(--map-land) 55%, var(--ink));
+  --map-sky: color-mix(in oklab, var(--sky) 80%, var(--atm));
+  --map-horizon: var(--sky-2);
+  --map-label: var(--ink);
+  --map-halo: var(--map-land);
+
+  /* תנועה */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
+  --t-fast: 160ms; --t-base: 260ms; --t-slow: 520ms; --t-atm: 1500ms;
+
+  /* רווחים – סולם אחד לכל הכיוונים */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px;
+
+  /* טיפוגרפיה – סולם אחד (spec 15.3) */
+  --fs-hero: clamp(64px, 7vw, 84px); --fs-display: 30px; --fs-title: 19px;
+  --fs-body: 16.5px; --fs-small: 14px; --fs-micro: 13px;
+
+  transition:
+    --base-sky var(--t-atm) var(--ease-soft), --base-sky-2 var(--t-atm) var(--ease-soft),
+    --base-surface var(--t-atm) var(--ease-soft), --base-surface-2 var(--t-atm) var(--ease-soft),
+    --base-ink var(--t-atm) var(--ease-soft), --base-ink-soft var(--t-atm) var(--ease-soft),
+    --base-line var(--t-atm) var(--ease-soft), --base-accent var(--t-atm) var(--ease-soft),
+    --base-on-accent var(--t-atm) var(--ease-soft),
+    --map-land-base var(--t-atm) var(--ease-soft), --map-outside-base var(--t-atm) var(--ease-soft),
+    --map-water-base var(--t-atm) var(--ease-soft), --map-shadow-base var(--t-atm) var(--ease-soft),
+    --map-light-base var(--t-atm) var(--ease-soft),
+    --wx-tint var(--t-atm) var(--ease-soft), --wx-accent var(--t-atm) var(--ease-soft),
+    --tod-tint var(--t-atm) var(--ease-soft), --season-tint var(--t-atm) var(--ease-soft),
+    --atm-mix var(--t-atm) var(--ease-soft), --accent-dyn var(--t-atm) var(--ease-soft);
+}
+.lab-theme[data-tod="night"] {
+  --atm: color-mix(in oklab, var(--wx-tint) 22%, var(--tod-tint));
+  --accent: color-mix(in oklab,
+      color-mix(in oklab, var(--base-accent) calc(100% - var(--accent-dyn)), var(--wx-accent)) 55%, var(--base-ink));
+  --ink-faint: color-mix(in oklab, var(--base-ink-soft) 70%, var(--surface));
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-theme { transition: none; }
+}

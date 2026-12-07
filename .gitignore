@@ -9,3 +9,11 @@ obj/
 **/appsettings.Secrets.json
 .claude/settings.local.json
 .claude/cloude-code-toolbox-*.md
+.dev.vars
+.wrangler/
+*.pmtiles
+data/out/
+data/worlds/
+tests/advisor-eval/runs/
+test-results/
+playwright-report/

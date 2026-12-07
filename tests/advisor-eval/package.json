@@ -1,0 +1,14 @@
+{
+  "name": "@mabachutz/eval",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "exports": { "./cases": "./src/cases.ts" },
+  "scripts": {
+    "eval": "tsx src/run.ts",
+    "export": "tsx src/export.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": { "@mabachutz/core": "*", "@mabachutz/advisor": "*", "@mabachutz/pipeline": "*" },
+  "devDependencies": { "tsx": "^4.20.0" }
+}
