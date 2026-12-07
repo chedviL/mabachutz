@@ -1,0 +1,94 @@
+# בונה נתונים טריים ומפרסם את האתר ל-GitHub Pages (ענף gh-pages, קומיט יחיד – פרסום אטומי).
+# כל 3 שעות, בדחיפה ל-main ובהפעלה ידנית. בשבת ובחג – לא רץ (spec 13).
+# כשל בנתונים ← לא מפרסמים, והגרסה הטובה האחרונה נשארת באוויר.
+name: publish
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Shabbat and holiday guard
+        id: guard
+        run: npx tsx scripts/ci/guard.ts
+
+      - name: Terrain tiles cache
+        if: steps.guard.outputs.closed != 'true'
+        uses: actions/cache@v4
+        with:
+          path: data/tiles/terrain
+          key: terrain-v1-${{ hashFiles('data/tiles/fetch-terrain.ts') }}
+
+      - name: Terrain tiles (first run only)
+        if: steps.guard.outputs.closed != 'true'
+        run: test -d data/tiles/terrain/10 || npx tsx data/tiles/fetch-terrain.ts
+
+      - name: Forecast data
+        if: steps.guard.outputs.closed != 'true'
+        env:
+          IMS_API_TOKEN: ${{ secrets.IMS_API_TOKEN }}
+        run: npm run data
+
+      - name: Build site
+        if: steps.guard.outputs.closed != 'true'
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/
+        run: npm run build --workspace apps/web
+
+      - name: Assemble
+        if: steps.guard.outputs.closed != 'true'
+        env:
+          API_BASE: ${{ vars.API_BASE }}
+        run: npx tsx scripts/ci/assemble.ts
+
+      - name: Publish to gh-pages
+        if: steps.guard.outputs.closed != 'true'
+        working-directory: apps/web/dist
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RUN=$(node -p "require('./data/v1/meta.json').run")
+          echo "RUN=$RUN" >> "$GITHUB_ENV"
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "publish: data run $RUN (source ${GITHUB_SHA::7})"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+
+      - name: Health check (live site serves this run)
+        if: steps.guard.outputs.closed != 'true'
+        run: |
+          for i in $(seq 1 30); do
+            LIVE=$(curl -fsS "${SITE_URL}data/v1/meta.json?ts=$(date +%s)" | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).run" 2>/dev/null || true)
+            if [ "$LIVE" = "$RUN" ]; then
+              curl -fsS -o /dev/null "${SITE_URL}" && curl -fsS -o /dev/null "${SITE_URL}terrain/7/76/52.png" && echo "live OK: $LIVE" && exit 0
+            fi
+            sleep 20
+          done
+          echo "::warning::the live site does not show run $RUN yet (live: ${LIVE:-none}). Check Settings → Pages (source: gh-pages)."
