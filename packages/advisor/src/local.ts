@@ -119,7 +119,7 @@ function regionWords(p: Place): string[] {
   const w = ["בכל הארץ", "ברוב חלקי הארץ"];
   if (p.lat > 32.4) w.push("צפון", "הגליל", "גליל", "גולן", "כרמל", "עמקים", "מישור החוף הצפוני", "הרי הצפון");
   if (p.lat > 31.3 && p.lat <= 32.45 && p.lon < 35.0) w.push("מישור החוף המרכזי", "מישור החוף", "השפלה", "שפלה");
-  if (p.lat > 31.3 && p.lat <= 32.45 && p.lon >= 34.95) w.push("הרי המרכז", "ירושלים", "השומרון", "יהודה");
+  if (p.lat > 31.3 && p.lat <= 32.45 && p.lon >= 34.95) w.push("הרי המרכז", "ירושלים", "השומרון", "הרי יהודה", "הר חברון");
   if (p.lon >= 35.3 && p.lat > 30.8 && p.lat <= 32.5) w.push("ים המלח", "מדבר יהודה", "בקעת הירדן", "ספר מדבר יהודה", "בקעה");
   if (p.lat <= 31.45) w.push("נגב", "הר הנגב", "צפון הנגב", "ערבה", "אילת", "דרום");
   if (p.lat <= 31.8 && p.lon < 34.75) w.push("מישור החוף הדרומי");
@@ -163,7 +163,7 @@ export async function localAnswer(inp: LocalInput): Promise<LocalOut> {
   for (const a of alertsFor(p, store.meta.alerts, now, sea).slice(0, 2)) out.blocks.push(alertBlock(a));
 
   if (hasWord(nq, ["רוח", "רוחות", "נחלשת", "נחלש", "מתחזקת", "סוער", "תריסים"]) && ["forecast", "now", "explain"].includes(inp.intent)) return wind(inp, p, cell, out);
-  if (inp.intent === "activity" && hasWord(nq, ["לצאת", "יוצא", "יוצאת"]) && (hasWord(nq, ["עכשיו", "עוד מעט", "בקרוב", "לחכות"]) || !inp.when)) return goOut(inp, p, cell, out);
+  if (inp.intent === "activity" && hasWord(nq, ["לצאת", "יוצא", "יוצאת"]) && !hasWord(nq, ["מתי", "איזה", "להליכה", "לטיול", "לריצה"]) && (hasWord(nq, ["עכשיו", "עוד מעט", "בקרוב", "לחכות"]) || !inp.when)) return goOut(inp, p, cell, out);
   switch (inp.intent) {
     case "shabbat": return shabbat(inp, p, cell, out);
     case "clothing": return clothing(inp, p, cell, out);
@@ -390,9 +390,9 @@ async function compare(inp: LocalInput, ps: Place[], out: LocalOut): Promise<Loc
     head = s[0]!.t === s[1]!.t ? `אותה טמפרטורה${label}: ${s[0]!.t}°.` : `${warmQ ? "חם" : "קר"} יותר ב${s[0]!.name}${label}: ${s[0]!.t}° לעומת ${s[1]!.t}°.`;
   } else head = close ? `דומה בשני המקומות${label}.` : `נעים יותר ב${best.name}${label}.`;
   out.blocks.push({ type: "headline", text: head });
-  out.blocks.push({ type: "compare_table", rows: rows.map(({ score: _s, ...x }) => x), best: close ? null : best.name, at: from });
-  const why = rows.map((x) => `${x.name}: ${x.t}°, מורגש ${x.feel}°${x.rainProb >= 30 ? `, סיכוי לגשם ${x.rainProb}%` : ""}`).join(" · ");
-  out.blocks.push({ type: "text", text: `${why}.` });
+  out.blocks.push({ type: "compare_table", rows: rows.map(({ score: _s, ...x }) => x), best: close ? null : best.id, at: from });
+  const desc = (x: (typeof rows)[number]) => `ב${x.name} מורגש ${x.feel}°${x.rainProb >= 30 ? ` וסיכוי לגשם ${x.rainProb}%` : ", בלי גשם"}${x.wind >= 25 ? `, רוח עד ${x.wind} קמ"ש` : ""}`;
+  out.blocks.push({ type: "text", text: `${desc(best)}; ${desc(second)}.${w ? "" : " לפי התחזית לשעה הקרובה."}` });
   out.actions.push({ type: "compare", places: rows.map((x) => x.id) });
   if (w) { out.actions.push({ type: "set_time", from, ...(w.to ? { to: w.to } : {}) }); out.time = { from, ...(w.to ? { to: w.to } : {}) }; }
   out.blocks.push({ type: "followups", items: ["ומה בערב?", `מה ללבוש ב${best.name}?`] });

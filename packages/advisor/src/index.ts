@@ -43,7 +43,8 @@ export async function ask(req: AskRequest, deps: AskDeps): Promise<AdvisorRespon
   const matches = findPlaces(req.q, store.places);
   // שם מקום או ביטוי זמן בלי מילת מפתח ("ירושלים מחר") – זו שאלת תחזית, לא מחוץ לתחום
   // תשובה קצרה לשאלה קודמת ("בירושלים", "ומחר?") – ממשיכים את אותה שאלה
-  const shortReply = req.history.length > 0 && norm(req.q).split(" ").length <= 3 && (intent === "out_of_scope" || intent === "forecast");
+  const shortReply = req.history.length > 0 && norm(req.q).split(" ").length <= 3 && (intent === "out_of_scope" || intent === "forecast")
+    && (matches.length > 0 || !!parseWhen(req.q, now, null) || /^\s*ו/.test(req.q));
   if (shortReply && lastUser) { const li = detectIntent(lastUser); if (li !== "out_of_scope") intent = li; }
   if (intent === "out_of_scope" && (matches.length || parseWhen(req.q, now, null))) intent = "forecast";
   // "ומה שם?" אחרי "איפה הכי..." – על המקום שבהקשר
