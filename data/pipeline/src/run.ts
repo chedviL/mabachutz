@@ -28,8 +28,10 @@ if (isClosed(now, closed) && !force) {
 }
 
 // ---- cells ----
-const outlineText = await readFile(join(ROOT, "data/sources/israel-outline.json"), "utf8");
-const outline: [number, number][] = JSON.parse(outlineText).lonlat;
+const outlineSrc = JSON.parse(await readFile(join(ROOT, "data/sources/israel-outline.json"), "utf8"));
+/** בחירת התאים – לפי הקו המקורב (יציבות רשימת התאים); למפה – הקו המדויק (data/tiles/build-coast.ts) */
+const outline: [number, number][] = (outlineSrc.coarse ?? outlineSrc).lonlat;
+const outlineText = JSON.stringify({ lonlat: outlineSrc.lonlat, water: outlineSrc.water, ...(outlineSrc.sea ? { sea: outlineSrc.sea } : {}) });
 function inside(lon: number, lat: number): boolean {
   let c = false;
   for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
