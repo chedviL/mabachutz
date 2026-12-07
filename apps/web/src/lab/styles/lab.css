@@ -33,6 +33,7 @@
   --rule: none; --pin-size: 16px; --tag-radius: 12px; --seg-active: var(--ink);
 }
 
+@layer components {
 /* ══════════ בסיס ══════════ */
 html, body, #lab { height: 100%; margin: 0; }
 body { background: #17181b; overscroll-behavior: none; }
@@ -152,7 +153,7 @@ body { background: #17181b; overscroll-behavior: none; }
 
 /* מספרים גדולים */
 .l-hero { font-size: var(--fs-hero); line-height: 0.88; }
-.l-hero sup { font-size: 0.42em; vertical-align: 0.95em; margin-inline-start: 2px; font-weight: 300; }
+.l-hero sup { font-size: 0.45em; vertical-align: top; line-height: 1; position: relative; top: 0.1em; margin-inline-start: 0.01em; font-weight: 300; }
 
 /* ══════════ מפה – סימונים ══════════ */
 .l-city { pointer-events: none; text-align: center; line-height: 1.1; white-space: nowrap; color: var(--map-label);
@@ -162,7 +163,7 @@ body { background: #17181b; overscroll-behavior: none; }
 [data-dir="earth"] .l-city b { font-family: var(--face-display); font-weight: 500; font-size: 14.5px; }
 .l-city.t2, .l-city.t3 { display: none; }
 [data-tier="2"] .l-city.t2, [data-tier="3"] .l-city.t2, [data-tier="3"] .l-city.t3 { display: block; }
-.l-city.is-dim { opacity: 0.25; }
+.l-city.is-dim { opacity: 0; }
 
 .l-pin { position: relative; width: 0; height: 0; }
 .l-pin .dot {
@@ -191,7 +192,7 @@ body { background: #17181b; overscroll-behavior: none; }
   text-shadow: 0 0 3px var(--map-halo), 0 0 8px var(--map-halo); color: var(--ink); }
 .l-area-label {
   white-space: nowrap; padding: 5px 12px; border-radius: var(--tag-radius); font-size: 13.5px;
-  background: var(--accent); color: var(--on-accent); box-shadow: var(--elev-2); animation: l-rise var(--t-slow) var(--ease-out) both;
+  background: var(--accent); color: var(--on-accent); box-shadow: var(--elev-2); animation: l-up var(--t-slow) var(--ease-out) both;
 }
 
 /* ══════════ ציר הזמן ══════════ */
@@ -258,6 +259,7 @@ body { background: #17181b; overscroll-behavior: none; }
 @keyframes l-halo { 0% { transform: scale(0.35); opacity: 0.7; } 100% { transform: scale(1.25); opacity: 0; } }
 @keyframes l-ping { 0% { box-shadow: 0 0 0 0 var(--accent); } 100% { box-shadow: 0 0 0 8px transparent; } }
 @keyframes l-rise { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes l-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes l-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
 @keyframes l-shimmer { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
 @keyframes l-dots { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
@@ -266,6 +268,8 @@ body { background: #17181b; overscroll-behavior: none; }
 @media (prefers-reduced-motion: reduce) {
   .lab-theme *, .lab-theme *::before, .lab-theme *::after { animation: none !important; transition: none !important; }
   .l-pin .halo { display: none; }
+}
+
 }
 
 /* ══════════ מעטפת המעבדה (ניטרלית, מחוץ לשפה העיצובית) ══════════ */

@@ -13,6 +13,7 @@
   },
   "scripts": {
     "dev": "npm run dev --workspace apps/web",
+    "lab": "npm run lab --workspace apps/web",
     "dev:api": "npm run dev --workspace apps/api",
     "data": "npm run run --workspace data/pipeline",
     "build": "npm run build --workspace apps/web",

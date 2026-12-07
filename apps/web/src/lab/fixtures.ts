@@ -178,7 +178,7 @@ export function build(wx: Wx, season: Season, tod: Tod, place: PlaceSel): Scenar
         actions: [T.layers.rain, `ניגון עד ${hhmm(nowH + rainEnd + 1)}`], followUps: ["ומה מחר בבוקר?", "ובבית שמש?"],
       }
     : {
-        q: night ? "מתי הכי נעים לצאת מחר?" : "מתי הכי נעים לצאת היום?", headline: window.label,
+        q: night ? "מתי הכי נעים לצאת מחר?" : "מתי הכי נעים לצאת היום?", headline: `⁦${window.label}⁩`, // בידוד LTR – טווח שעות לא מתהפך
         detail: `מורגש ${window.feel[0]}°–${window.feel[1]}°${wRows.every((r) => r.rain < 0.1) ? ", בלי גשם" : ""}. ${wx === "hot" ? "אחר כך חם מדי לפעילות בחוץ." : wx === "dust" ? "גם אז – עדיף פעילות קלה." : "זה החלון הנוח ביותר."}`,
         viz: "comfort" as const, range: [window.from, window.to] as [number, number],
         actions: [`ציר הזמן: ${hhmm(nowH + window.from)}`], followUps: ["ומה עם הילדים?", "ומחר?"],

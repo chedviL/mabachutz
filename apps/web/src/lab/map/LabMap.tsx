@@ -93,7 +93,7 @@ export function LabMap(p: Props) {
   const root = () => el.current?.closest(".lab-theme") as HTMLElement | null;
   const padding = () => {
     const { narrow, panelOpen } = props.current;
-    return narrow ? { top: 70, bottom: panelOpen ? 380 : 170, left: 20, right: 20 }
+    return narrow ? { top: 90, bottom: panelOpen ? 400 : 330, left: 24, right: 24 }
       : { top: 80, bottom: 120, left: 40, right: panelOpen ? 480 : 40 };
   };
 
@@ -122,7 +122,7 @@ export function LabMap(p: Props) {
             { id: "edge", type: "line", source: "land", paint: { "line-color": k ? rgba(k.shadow, 0.22) : "#0003", "line-width": 22, "line-blur": 18, "line-translate": [0, 8] } },
             { id: "land", type: "fill", source: "land", paint: { "fill-color": k ? rgba(k.land) : "#eee" } },
             { id: "water", type: "fill", source: "water", paint: { "fill-color": k ? rgba(k.water) : "#cde" } },
-            { id: "hs", type: "hillshade", source: "demhs", paint: { "hillshade-exaggeration": 0.6, "hillshade-illumination-anchor": "map" } },
+            { id: "hs", type: "hillshade", source: "demhs", paint: { "hillshade-exaggeration": 0.92, "hillshade-illumination-anchor": "map" } },
             { id: "wx", type: "raster", source: "wxsrc", paint: { "raster-resampling": "linear", "raster-fade-duration": 0, "raster-opacity": 0.95 } },
             { id: "coast", type: "line", source: "land", paint: { "line-color": k ? rgba(k.coast, 0.55) : "#888", "line-width": 0.9 } },
             { id: "area-fill", type: "fill", source: "area", paint: { "fill-color": k ? rgba(k.accent, 0.14) : "#00f2" } },
@@ -141,7 +141,7 @@ export function LabMap(p: Props) {
     }
     mapRef.current = map;
     const setTier = () => el.current?.parentElement?.setAttribute("data-tier", String(map.getZoom() >= 8.6 ? 3 : map.getZoom() >= 7.6 ? 2 : 1));
-    map.on("load", () => { setReady(true); setTier(); });
+    map.once("style.load", () => { setReady(true); setTier(); });
     map.on("zoomend", setTier);
     map.on("error", () => {});
     for (const ev of ["dragstart", "wheel", "touchstart"] as const) map.on(ev, () => props.current.onTouch?.());
@@ -187,7 +187,7 @@ export function LabMap(p: Props) {
     if (src) src.updateImage({ url, coordinates: WX_COORDS });
     else {
       map.addSource("wxsrc", { type: "image", url, coordinates: WX_COORDS });
-      map.addLayer({ id: "wx", type: "raster", source: "wxsrc", paint: { "raster-resampling": "linear", "raster-fade-duration": 0, "raster-opacity": 0.95 } }, "coast");
+      map.addLayer({ id: "wx", type: "raster", source: "wxsrc", paint: { "raster-resampling": "linear", "raster-fade-duration": 0, "raster-opacity": 0.95 } }, "hs");
     }
   };
 
@@ -230,7 +230,8 @@ export function LabMap(p: Props) {
       }
       const v = p.layer === "clouds" ? `${Math.round(cloudAt(p.sc.ctx, pl.lat, pl.lon, a) * 100)}%` : `${Math.round(tAt(p.sc.ctx, pl.lat, pl.lon, a))}°`;
       L.el.innerHTML = `<b>${pl.name}</b><span class="l-num">${v}</span>`;
-      const hide = (p.screen !== "entry" && Math.hypot(pl.lat - p.place.lat, pl.lon - p.place.lon) < 0.06 && p.screen !== "marks");
+      const near = (la: number, lo: number) => Math.hypot(pl.lat - la, pl.lon - lo) < 0.06;
+      const hide = p.screen === "marks" ? p.sc.marks.compare.some((c) => near(c.p.lat, c.p.lon)) : p.screen !== "entry" && near(p.place.lat, p.place.lon);
       L.el.classList.toggle("is-dim", hide);
     }
   }, [ready, p.sc, p.layer, p.offset, p.screen, p.place]);
@@ -246,8 +247,9 @@ export function LabMap(p: Props) {
       const ar = p.sc.marks.area;
       area?.setData({ type: "FeatureCollection", features: [circle(ar.lat, ar.lon, 16)] });
       const lab = document.createElement("div");
-      lab.className = "l-area-label";
-      lab.innerHTML = `${T.ui.highlight} · ${ar.name} <span class="l-num">${ar.t}°</span>`;
+      lab.innerHTML = "<div class=\"l-area-label\"></div>";
+      const labIn = lab.firstElementChild as HTMLElement;
+      labIn.innerHTML = `${T.ui.highlight} · ${ar.name} <span class="l-num">${ar.t}°</span>`;
       ms.push(new maplibregl.Marker({ element: lab, anchor: "bottom", offset: [0, -26] }).setLngLat([ar.lon, ar.lat]).addTo(map));
       p.sc.marks.compare.forEach((c, i) => {
         const d = document.createElement("div");
@@ -258,7 +260,7 @@ export function LabMap(p: Props) {
       const b = new maplibregl.LngLatBounds();
       for (const c of p.sc.marks.compare) b.extend([c.p.lon, c.p.lat]);
       b.extend([ar.lon + 0.2, ar.lat - 0.2]); b.extend([ar.lon - 0.2, ar.lat + 0.2]);
-      map.fitBounds(b, { padding: padding(), pitch: 30, duration: reduced() ? 0 : 1400, maxZoom: 9 });
+      map.fitBounds(b, { padding: { ...padding(), bottom: padding().bottom + 70, top: padding().top + 40 }, pitch: 30, duration: reduced() ? 0 : 1400, maxZoom: 9 });
     } else if (p.screen !== "entry") {
       const d = document.createElement("div");
       d.className = "l-pin";
@@ -286,10 +288,10 @@ export function LabMap(p: Props) {
     if (map.getLayer("wx")) map.setPaintProperty("wx", "raster-opacity", 0);
     map.setTerrain({ source: "dem", exaggeration: 0.01 });
     const ts = [
-      window.setTimeout(() => { map.setPaintProperty("hs", "hillshade-exaggeration", 0.6); map.setTerrain({ source: "dem", exaggeration: k?.relief ?? 1.8 }); }, 1100),
+      window.setTimeout(() => { map.setPaintProperty("hs", "hillshade-exaggeration", 0.92); map.setTerrain({ source: "dem", exaggeration: k?.relief ?? 1.8 }); }, 1100),
       window.setTimeout(() => { if (map.getLayer("wx")) map.setPaintProperty("wx", "raster-opacity", 0.95); }, 2200),
     ];
-    return () => { ts.forEach(clearTimeout); map.setPaintProperty("hs", "hillshade-exaggeration", 0.6); if (map.getLayer("wx")) map.setPaintProperty("wx", "raster-opacity", 0.95); map.setTerrain({ source: "dem", exaggeration: k?.relief ?? 1.8 }); };
+    return () => { ts.forEach(clearTimeout); map.setPaintProperty("hs", "hillshade-exaggeration", 0.92); if (map.getLayer("wx")) map.setPaintProperty("wx", "raster-opacity", 0.95); map.setTerrain({ source: "dem", exaggeration: k?.relief ?? 1.8 }); };
   }, [ready, p.screen]);
 
   // כפתורי מפה – נחשפים לקומפוננטה העוטפת

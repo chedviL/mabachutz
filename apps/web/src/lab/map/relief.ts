@@ -62,24 +62,35 @@ function build(): void {
   const lakes = outline.water as number[][][];
   const m = new Float32Array(W * H);
   water = new Uint8Array(W * H);
-  const e = new Float32Array(W * H);
-  for (let y = 0; y < H; y++) {
-    const lat = LAT1 - y * RES;
-    for (let x = 0; x < W; x++) {
-      const lon = LON0 + x * RES, i = y * W + x;
-      const inLand = pip(land, lon, lat);
-      m[i] = inLand ? 1 : 0;
-      if (inLand && lakes.some((l) => pip(l, lon, lat))) water[i] = 1;
-      // IDW בתוך רדיוס – מספיק מהיר לחישוב חד־פעמי
+  // IDW ברשת גסה (0.03°), ואז הגדלה בילינארית – חישוב חד־פעמי מהיר
+  const C = 3, CW = Math.ceil(W / C) + 1, CH = Math.ceil(H / C) + 1;
+  const ce = new Float32Array(CW * CH);
+  for (let cy = 0; cy < CH; cy++) {
+    const lat = LAT1 - cy * C * RES;
+    for (let cx = 0; cx < CW; cx++) {
+      const lon = LON0 + cx * C * RES;
       let sw = 0, sv = 0, best = 1e9, bestV = 0;
       for (const [pla, plo, pe] of pts) {
         const dy = pla - lat, dx = (plo - lon) * 0.85, d2 = dx * dx + dy * dy;
         if (d2 < best) { best = d2; bestV = pe; }
         if (d2 > 0.09) continue;
-        const w = 1 / Math.pow(d2 + 0.0004, 1.6);
+        const w = 1 / (d2 + 0.0004) ** 1.6;
         sw += w; sv += w * pe;
       }
-      e[i] = sw > 0 ? sv / sw : bestV;
+      ce[cy * CW + cx] = sw > 0 ? sv / sw : bestV;
+    }
+  }
+  const e = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    const lat = LAT1 - y * RES, fy = y / C, y0 = Math.floor(fy), ty = fy - y0;
+    for (let x = 0; x < W; x++) {
+      const lon = LON0 + x * RES, i = y * W + x;
+      const fx = x / C, x0 = Math.floor(fx), tx = fx - x0, k = y0 * CW + x0;
+      const a0 = ce[k]! + (ce[k + 1]! - ce[k]!) * tx, a1 = ce[k + CW]! + (ce[k + CW + 1]! - ce[k + CW]!) * tx;
+      e[i] = a0 + (a1 - a0) * ty;
+      const inLand = pip(land, lon, lat);
+      m[i] = inLand ? 1 : 0;
+      if (inLand && lakes.some((l) => pip(l, lon, lat))) water[i] = 1;
     }
   }
   mask = blur(blur(m, 3), 2);
@@ -130,7 +141,7 @@ function elevDetailed(lat: number, lon: number): number {
   const b = bilinear(base!, lat, lon);
   const m = bilinear(mask!, lat, lon);
   if (m < 0.01) return 0;
-  const amp = 30 + 0.22 * Math.max(b, 0);
+  const amp = 45 + 0.32 * Math.max(b, 0);
   return b + (ridged(lon * 22, lat * 22) - 0.55) * amp * m + (fbm(lon * 90, lat * 90, 2) - 0.5) * 25 * m;
 }
 

@@ -190,7 +190,7 @@ export function Scene() {
         <div className="absolute inset-x-3 z-10" style={{ bottom: `calc(${sheetH} + 8px)`, transition: "bottom 400ms var(--ease-out)" }}>{timeline}</div>
       )}
 
-      <div className="pointer-events-none absolute z-10 text-[12px]" style={{ left: 16, bottom: narrow ? undefined : 86, top: narrow ? 64 : undefined, color: "var(--ink-faint)", display: narrow ? "none" : "block" }}>
+      <div className="pointer-events-none absolute z-10 text-[12px]" style={{ right: 20, top: narrow ? 58 : 64, color: "var(--ink-soft)", opacity: 0.8, display: panelOpen && !narrow ? "none" : "block" }}>
         {T.demoBadge} · {T.lab.reliefNote}
       </div>
     </div>

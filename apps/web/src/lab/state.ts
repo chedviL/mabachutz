@@ -65,6 +65,7 @@ export function readHash(): void {
   const q = new URLSearchParams(location.hash.slice(1));
   const p: Partial<S> = {};
   for (const k of KEYS) { const v = q.get(k); if (v) (p as Record<string, string>)[k] = v; }
+  if (p.wx && !p.layer) p.layer = defaultLayer(p.wx);
   if (Object.keys(p).length) useLab.setState(p);
 }
 export function startHashSync(): void {

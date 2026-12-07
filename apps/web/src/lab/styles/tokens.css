@@ -231,6 +231,7 @@
     --atm-mix var(--t-atm) var(--ease-soft), --accent-dyn var(--t-atm) var(--ease-soft);
 }
 .lab-theme[data-tod="night"] {
+  --season-mix: 10%; /* בלילה העונה כמעט לא נראית – שומר על ניגודיות שמות הערים */
   --atm: color-mix(in oklab, var(--wx-tint) 22%, var(--tod-tint));
   --accent: color-mix(in oklab,
       color-mix(in oklab, var(--base-accent) calc(100% - var(--accent-dyn)), var(--wx-accent)) 55%, var(--base-ink));

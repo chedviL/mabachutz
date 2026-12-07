@@ -52,7 +52,7 @@ export function LabPanel() {
   const mine = cases.filter((c) => c.worlds.includes(world.id));
   const others = cases.filter((c) => !c.worlds.includes(world.id));
 
-  if (!open) return <button type="button" className="glass fixed top-3 left-3 z-[60] rounded-full px-3 py-2 text-sm" onClick={() => setOpen(true)}>🧪 {L.title}{running ? ` · ${running.id} …` : ""}</button>;
+  if (!open) return <button type="button" className="glass fixed top-28 left-3 z-[60] rounded-full px-3 py-2 text-sm" onClick={() => setOpen(true)}>🧪 {L.title}{running ? ` · ${running.id} …` : ""}</button>;
 
   return (
     <aside dir="rtl" className="glass fixed top-3 left-3 z-[60] flex max-h-[85vh] w-[min(360px,92vw)] flex-col gap-2 rounded-2xl p-3 text-sm shadow-xl">
