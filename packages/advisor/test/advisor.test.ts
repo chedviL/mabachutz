@@ -1,12 +1,15 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { AskRequest, Cell, Place } from "@mabachutz/core";
 import { Ledger, ask, detectIntent, findPlaces, parseWhen, unbackedNumbers, type AIProvider } from "../src/index.js";
 
 const OUT = join(__dirname, "../../../data/out/v1");
-const places: Place[] = JSON.parse(readFileSync(join(OUT, "places.json"), "utf8"));
-const meta = JSON.parse(readFileSync(join(OUT, "meta.json"), "utf8"));
+/** נתונים אמיתיים מ-data/out (לא ב-git): בלעדיהם – למשל ב-CI – הבדיקות האלה מדולגות */
+const HAS = existsSync(join(OUT, "meta.json"));
+const d = describe.skipIf(!HAS);
+const places: Place[] = HAS ? JSON.parse(readFileSync(join(OUT, "places.json"), "utf8")) : [];
+const meta = HAS ? JSON.parse(readFileSync(join(OUT, "meta.json"), "utf8")) : { run: "2026-01-01T00:00:00Z" };
 const store = {
   places, meta, now: new Date(meta.run),
   getCell: async (id: string) => (readdirSync(join(OUT, "cells")).includes(`${id}.json`) ? (JSON.parse(readFileSync(join(OUT, "cells", `${id}.json`), "utf8")) as Cell) : null),
@@ -14,7 +17,7 @@ const store = {
 const req = (q: string, extra: Partial<AskRequest> = {}): AskRequest => ({ q, context: { place: null, compare: [], time: null, layer: null }, history: [], summary: "", profile: {}, ...extra });
 const NOW = new Date("2026-12-07T06:30:00Z"); // 08:30 בישראל, יום שני
 
-describe("hebrew parsing", () => {
+d("hebrew parsing", () => {
   it("places with prefixes and multi-word", () => {
     const m = findPlaces("מה ללבוש מחר בבית שמש?", places);
     expect(m).toEqual([{ place: expect.objectContaining({ id: "beit-shemesh" }) }]);
@@ -42,7 +45,7 @@ describe("hebrew parsing", () => {
   });
 });
 
-describe("validation 9.8", () => {
+d("validation 9.8", () => {
   it("flags unbacked numbers", () => {
     const l = new Ledger(); l.add({ t: 11.4, at: "2026-12-07T13:00:00Z" });
     expect(unbackedNumbers("11° בשעה 15:00", l, [])).toEqual([]);
@@ -50,7 +53,7 @@ describe("validation 9.8", () => {
   });
 });
 
-describe("ask – template mode (no AI)", () => {
+d("ask – template mode (no AI)", () => {
   const deps = { store, ai: null, closed: [] };
   it("immediate question with place (20.2)", async () => {
     const r = await ask(req("מה ללבוש מחר בירושלים?"), deps);
@@ -75,7 +78,7 @@ describe("ask – template mode (no AI)", () => {
   });
 });
 
-describe("ask – AI path with fake model", () => {
+d("ask – AI path with fake model", () => {
   it("rejects invented number then falls back to template", async () => {
     const fake: AIProvider = { generate: async (_s, turns) => turns.length === 1
       ? { calls: [{ name: "get_now", args: { place: "jerusalem" } }] }
