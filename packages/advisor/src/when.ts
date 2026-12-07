@@ -91,3 +91,12 @@ export function parseWhen(question: string, now: Date, ctx: When | null): When |
   }
   return null;
 }
+
+/** "שבוע הבא" / "בשבוע הקרוב" / "בימים הקרובים" – שאלה על כמה ימים, לא על טווח שעות */
+export function isWeekSpan(q: string): boolean {
+  return hasWord(norm(q), ["שבוע הבא", "בשבוע הבא", "לשבוע הבא", "השבוע", "בשבוע הקרוב", "השבוע הקרוב", "בימים הקרובים", "הימים הקרובים", "בהמשך השבוע", "שבוע"]);
+}
+/** "שבוע הבא" במובן המדויק – מיום ראשון הבא */
+export function isNextWeek(q: string): boolean {
+  return hasWord(norm(q), ["שבוע הבא", "בשבוע הבא", "לשבוע הבא"]);
+}

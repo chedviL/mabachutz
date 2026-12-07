@@ -13,13 +13,14 @@ import {
 import { hasWord, norm } from "./hebrew.js";
 import type { Intent } from "./intents.js";
 import type { DataStore } from "./tools.js";
-import type { When } from "./when.js";
+import { type When, isNextWeek, isWeekSpan } from "./when.js";
 
 export type LocalStore = DataStore & {
   meta: DataStore["meta"] & {
     shabbat?: { city: string; lat: number; lon: number; in: string; out: string }[] | undefined;
     alerts?: Alert[] | undefined;
     alertsOk?: boolean | undefined;
+    closed?: { from: string; to: string; kind?: string }[] | undefined;
   };
   scan?: () => Promise<Scan | null>;
 };
@@ -32,6 +33,8 @@ export type LocalInput = {
   /** מקום נוסף מההקשר (נבחר במפה) – להשוואה "ופה לעומת..." */
   ctxPlace: Place | null;
   when: When | null;
+  /** השאלה הקודמת, כשהייתה על פעילות – כדי ש"ומתי אני יכולה?" ימשיך את אותה פעילות */
+  prev?: string | undefined;
   profile: Profile;
   store: LocalStore;
 };
@@ -163,6 +166,9 @@ export async function localAnswer(inp: LocalInput): Promise<LocalOut> {
   for (const a of alertsFor(p, store.meta.alerts, now, sea).slice(0, 2)) out.blocks.push(alertBlock(a));
 
   if (hasWord(nq, ["רוח", "רוחות", "נחלשת", "נחלש", "מתחזקת", "סוער", "תריסים"]) && ["forecast", "now", "explain"].includes(inp.intent)) return wind(inp, p, cell, out);
+  const span = isWeekSpan(q) && !inp.when;
+  if (inp.intent === "activity" && span) return activity(inp, p, cell, out);
+  if (inp.intent === "rain" && span) return week(inp, p, cell, out);
   if (inp.intent === "activity" && hasWord(nq, ["לצאת", "יוצא", "יוצאת"]) && !hasWord(nq, ["מתי", "איזה", "להליכה", "לטיול", "לריצה"]) && (hasWord(nq, ["עכשיו", "עוד מעט", "בקרוב", "לחכות"]) || !inp.when)) return goOut(inp, p, cell, out);
   switch (inp.intent) {
     case "shabbat": return shabbat(inp, p, cell, out);
@@ -245,7 +251,7 @@ function clothing(inp: LocalInput, p: Place, cell: Cell, out: LocalOut): LocalOu
   if (hasWord(nq, ["מטריה", "מטרייה"]) && !hasWord(nq, ["ללבוש", "מעיל"])) head = c.items.includes("umbrella") ? `כן, כדאי מטריה. ${CLOTHING_LABEL[c.level]}.` : `לא צריך מטריה. ${CLOTHING_LABEL[c.level]} מספיק.`;
   else if (hasWord(nq, ["מעיל"]) && !hasWord(nq, ["ללבוש", "להלביש"])) head = coatLevels.includes(c.level) ? `כן, כדאי ${CLOTHING_LABEL[c.level]}.` : `לא צריך מעיל: ${wear}.`;
   out.blocks.push({ type: "headline", text: head });
-  const why = [`${p.name} ${w.label}: מורגש ${range(s.fMin, s.fMax)}.`];
+  const why = [`${p.name} ${w.label || dayPhrase(ilParts(new Date(w.from)).date, now)}: מורגש ${range(s.fMin, s.fMax)}.`];
   if (c.items.includes("umbrella")) why.push(`סיכוי לגשם עד ${r(s.pMax)}%.`);
   if (c.items.includes("layers")) why.push("שכבה שאפשר להוריד – ההפרש בין הבוקר לצהריים גדול.");
   if (kids) why.push("לילדים – שכבה נוספת לגן.");
@@ -307,19 +313,22 @@ function rain(inp: LocalInput, p: Place, cell: Cell, out: LocalOut): LocalOut {
 function activity(inp: LocalInput, p: Place, cell: Cell, out: LocalOut): LocalOut {
   const now = inp.store.now;
   const nq = norm(inp.q);
-  const prof = ACTIVITY_PROFILES.find((a) => hasWord(nq, a.words)) ?? (hasWord(nq, ["לצאת", "יציאה", "לטייל"]) ? ACTIVITY_PROFILES.find((a) => a.id === "walk")! : GENERAL_PROFILE);
+  const pq = norm(inp.prev ?? "");
+  const prof = ACTIVITY_PROFILES.find((a) => hasWord(nq, a.words)) ?? ACTIVITY_PROFILES.find((a) => hasWord(pq, a.words))
+    ?? (hasWord(nq, ["לצאת", "יציאה", "לטייל"]) || hasWord(pq, ["לצאת", "יציאה", "לטייל"]) ? ACTIVITY_PROFILES.find((a) => a.id === "walk")! : GENERAL_PROFILE);
   const { hour, date: today } = ilParts(now);
-  if (hasWord(nq, ["איזה יום", "באיזה יום", "איזה יומ"])) return bestDay(inp, p, cell, prof, out);
+  if (hasWord(nq, ["איזה יום", "באיזה יום", "איזה יומ"]) || (isWeekSpan(inp.q) && !inp.when)) return bestDay(inp, p, cell, prof, out);
   const date = inp.when ? ilParts(new Date(inp.when.from)).date : hour >= 19 ? addDays(today, 1) : today;
   // שעות היום לפעילות: כביסה 08–17, ישיבה בחוץ עד 22, השאר 07–19
   const [h0, h1] = prof.id === "laundry" ? [8, 17] : prof.id === "sit-outside" ? [8, 22] : [7, 19];
   const until = hasWord(nq, ["עד"]) && inp.when && Date.parse(inp.when.from) > now.getTime();
   const label = until ? `עד ${inp.when!.label.replace(/^ב/, "ה")}` : inp.when?.label || dayPhrase(date, now);
   let from = until ? now.toISOString() : inp.when?.to ? inp.when.from : new Date(Math.max(ilToDate(date, h0).getTime(), now.getTime())).toISOString();
-  let to = until ? inp.when!.from : inp.when?.to ?? ilToDate(date, h1).toISOString();
+  const end = activityEnd(date, p, prof.id, h1, inp.store.meta.closed);
+  let to = until ? inp.when!.from : inp.when?.to ?? new Date(end).toISOString();
   // "היום"/"מחר" כיום שלם ← רק שעות האור הרלוונטיות לפעילות
   if (Date.parse(to) - Date.parse(from) >= 12 * 3600_000) {
-    const f2 = Math.max(Date.parse(from), ilToDate(date, h0).getTime()), t2 = Math.min(Date.parse(to), ilToDate(date, h1).getTime());
+    const f2 = Math.max(Date.parse(from), ilToDate(date, h0).getTime()), t2 = Math.min(Date.parse(to), end);
     if (t2 - f2 >= 2 * 3600_000) { from = new Date(f2).toISOString(); to = new Date(t2).toISOString(); }
   }
   const hs = hoursIn(cell.hourly, from, to);
@@ -338,7 +347,7 @@ function activity(inp: LocalInput, p: Place, cell: Cell, out: LocalOut): LocalOu
     const alt = runs[1] ? ` חלופה: ${runs[1].from}–${runs[1].to}.` : "";
     const ob = mainObstacle(v);
     out.blocks.push({ type: "text", text: `${p.name}. מורגש ${range(s.fMin, s.fMax)}${s.pMax >= 20 ? `, סיכוי לגשם עד ${r(s.pMax)}%` : ", בלי גשם"}.${alt}${ob && runs.length < 3 ? ` בשאר השעות – ${ob === "גשם" ? "גשם" : ob === "קר" ? "קר מדי" : ob === "חם" ? "חם מדי" : ob === "רוח" ? "רוח חזקה" : ob === "לח" ? "לח מדי" : ob}.` : ""} הערכה של מה בחוץ.` });
-  } else if (mainObstacle(v) === "קר" && ["walk", "kids-out", "bike", "general"].includes(prof.id) && v.some((x) => !x.why.includes("גשם") && !x.why.includes("רוח"))) {
+  } else if (mainObstacle(v) === "קר" && ["walk", "kids-out", "bike", "photo", "general"].includes(prof.id) && v.some((x) => !x.why.includes("גשם") && !x.why.includes("רוח"))) {
     // קר כל היום – מציעים את השעות הכי נוחות, עם לבוש מתאים
     const dry = hs.filter((h, i) => v[i]!.why.every((w) => w === "קר"));
     const warm = [...dry].sort((a, b) => b.feel - a.feel).slice(0, 3).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
@@ -524,9 +533,11 @@ function week(inp: LocalInput, p: Place, cell: Cell, out: LocalOut): LocalOut {
     const lo = Math.min(...days.map((d) => d.min)), hi = Math.max(...days.map((d) => d.max));
     head = `שבוע יציב: ${range(lo, hi)}.`;
   }
-  out.blocks.push({ type: "headline", text: head });
   const rainyDays = days.filter((d) => d.rainProb >= 50).map((d) => hebDayName(d.date, today));
-  out.blocks.push({ type: "text", text: `${p.name}. ${rainyDays.length ? `ימים עם סיכוי טוב לגשם: ${rainyDays.join(", ")}.` : "בלי גשם משמעותי בימים הקרובים."}` });
+  // שאלה על גשם – הכותרת עונה על הגשם, לא על המגמה
+  if (inp.intent === "rain") head = rainyDays.length ? `גשם צפוי: ${rainyDays.join(", ")}.` : "לא צפוי גשם משמעותי בימים הקרובים.";
+  out.blocks.push({ type: "headline", text: head });
+  out.blocks.push({ type: "text", text: `${p.name}. ${inp.intent === "rain" ? (rainyDays.length ? `סיכוי לגשם: ${days.filter((d) => d.rainProb >= 50).map((d) => `${hebDayName(d.date, today)} ${r(d.rainProb)}%`).join(", ")}.` : "") : rainyDays.length ? `ימים עם סיכוי טוב לגשם: ${rainyDays.join(", ")}.` : "בלי גשם משמעותי בימים הקרובים."}` });
   out.blocks.push({ type: "day_cards", cell: cell.id, dates: days.map((d) => d.date) });
   out.blocks.push({ type: "followups", items: ["איך יהיה בשבת?", "מה ללבוש מחר?"] });
   return out;
@@ -583,19 +594,49 @@ function change(inp: LocalInput, p: Place, cell: Cell, out: LocalOut): LocalOut 
   return out;
 }
 
+/** פעילויות שמתאימות גם לשבת (הליכה, ילדים בגינה). לשאר הפעילויות לא ממליצים על שבת */
+const SHABBAT_OK = ["walk", "kids-out"];
+
+/** "באיזה יום / מתי בשבוע הקרוב" – היום המתאים ביותר בטווח התחזית, ושעות נוחות בו */
 function bestDay(inp: LocalInput, p: Place, cell: Cell, prof: (typeof ACTIVITY_PROFILES)[number] | typeof GENERAL_PROFILE, out: LocalOut): LocalOut {
   const now = inp.store.now;
+  const { date: today, hour } = ilParts(now);
   out.ran.add("get_daily");
-  const days = cell.daily.slice(0, 6);
+  const isSat = (d: string) => new Date(`${d}T12:00:00Z`).getUTCDay() === 6;
+  // היום – רק אם נשארו בו שעות אור
+  let days = cell.daily.filter((d) => d.date > today || (d.date === today && hour < 16)).slice(0, 7);
+  const closed = inp.store.meta.closed ?? [];
+  const closedDay = (d: string) => isSat(d) || closed.some((c) => Date.parse(c.from) <= ilToDate(d, 12).getTime() && ilToDate(d, 12).getTime() < Date.parse(c.to));
+  if (!SHABBAT_OK.includes(prof.id)) days = days.filter((d) => !closedDay(d.date));
+  let note = "";
+  if (isNextWeek(inp.q)) {
+    const sunday = addDays(today, 7 - new Date(`${today}T12:00:00Z`).getUTCDay());
+    const next = days.filter((d) => d.date >= sunday);
+    const last = cell.daily.at(-1);
+    if (next.length >= 2) days = next;
+    else if (last) note = ` התחזית מגיעה רק עד ${hebDayName(last.date, today).replace(/^(?!היום|מחר|שבת)/, "יום ")}, אז בדקתי את הימים הקרובים.`;
+  }
   const mid = (prof.minFeel + prof.maxFeel) / 2;
   const score = (d: (typeof days)[number]) => -Math.abs((d.feelMax + d.feelMin) / 2 + 3 - mid) - d.rainProb / 8 - Math.max(0, d.windMax - prof.maxWind) / 4;
-  const best = [...days].sort((a, b) => score(b) - score(a))[0];
+  const ranked = [...days].sort((a, b) => score(b) - score(a));
+  const best = ranked[0];
   if (!best) { out.blocks.push({ type: "headline", text: "אין לי תחזית לימים הקרובים." }); return out; }
-  out.blocks.push({ type: "headline", text: `הכי מתאים ${dayPhrase(best.date, now)}: ${range(best.min, best.max)}, ${best.rainProb >= 40 ? "אבל ייתכן גשם" : "יבש"}.` });
-  out.blocks.push({ type: "text", text: `${p.name}, ל${prof.label}. מורגש עד ${r(best.feelMax)}°. הערכה של מה בחוץ.` });
+  const second = ranked[1];
+  const wet = best.rainProb >= 40;
+  out.blocks.push({ type: "headline", text: `הכי מתאים ${dayPhrase(best.date, now)}: ${range(best.min, best.max)}, ${wet ? "אבל ייתכן גשם" : "יבש"}.` });
+  // שעות נוחות ביום הנבחר – אם יש לו תחזית שעתית
+  const bestEnd = activityEnd(best.date, p, prof.id, prof.id === "laundry" ? 17 : 19, closed);
+  const hs = hoursIn(cell.hourly, ilToDate(best.date, prof.id === "laundry" ? 8 : 7).toISOString(), new Date(bestEnd - 3600_000).toISOString());
+  const run = hs.length >= 3 ? goodRuns(judgeHours(hs, prof))[0] : undefined;
+  const bits = [`${p.name}, ל${prof.label}.`, run ? `הכי נוח בערך ${run.from}–${run.to}.` : `מורגש עד ${r(best.feelMax)}°.`];
+  if (second && score(second) > score(best) - 1.5) bits.push(`גם ${dayPhrase(second.date, now)} סביר.`);
+  if (run && closed.some((c) => ilParts(new Date(c.from)).date === best.date)) bits[1] = bits[1]!.replace(/.$/, " – לפני כניסת השבת.");
+  bits.push("הערכה של מה בחוץ." + note);
+  out.blocks.push({ type: "text", text: bits.join(" ") });
   out.blocks.push({ type: "day_cards", cell: cell.id, dates: days.map((d) => d.date) });
+  out.time = { from: ilToDate(best.date, 7).toISOString(), to: new Date(bestEnd).toISOString() };
   out.actions.push({ type: "set_time", from: ilToDate(best.date, 12).toISOString() });
-  out.blocks.push({ type: "followups", items: ["מה ללבוש באותו יום?", "איך יהיה בשבת?"] });
+  out.blocks.push({ type: "followups", items: ["מה ללבוש באותו יום?", "צריך מטריה באותו יום?"] });
   return out;
 }
 
@@ -638,4 +679,23 @@ function wind(inp: LocalInput, p: Place, cell: Cell, out: LocalOut): LocalOut {
   out.chart = { cell: cell.id, from: now.toISOString(), to: hs[hs.length - 1]!.at };
   out.blocks.push({ type: "followups", items: ["מה ללבוש?", "יהיה גשם?"] });
   return out;
+}
+
+/** שקיעה משוערת (נוסחת NOAA המקוצרת) – לתחום פעילות לשעות האור */
+export function sunsetAt(date: string, lat: number, lon: number): Date {
+  const n = Math.round((Date.parse(`${date}T12:00:00Z`) - Date.UTC(Number(date.slice(0, 4)), 0, 0)) / 864e5);
+  const g = (2 * Math.PI / 365) * (n - 1);
+  const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const eqt = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  const la = (lat * Math.PI) / 180;
+  const ha = (Math.acos(Math.cos((90.833 * Math.PI) / 180) / (Math.cos(la) * Math.cos(decl)) - Math.tan(la) * Math.tan(decl)) * 180) / Math.PI;
+  return new Date(Date.parse(`${date}T00:00:00Z`) + (720 - 4 * (lon - ha) - eqt) * 60_000);
+}
+
+/** סוף שעות הפעילות ביום: שעת הסיום של הפרופיל, השקיעה (לפעילות באור יום), ושעה לפני כניסת שבת/חג */
+function activityEnd(date: string, p: Place, profId: string, h1: number, closed: { from: string }[] | undefined): number {
+  let end = ilToDate(date, h1).getTime();
+  if (!["laundry", "sit-outside", "drive"].includes(profId)) end = Math.min(end, Math.ceil(sunsetAt(date, p.lat, p.lon).getTime() / 3600_000) * 3600_000);
+  for (const c of closed ?? []) if (ilParts(new Date(c.from)).date === date) end = Math.min(end, Date.parse(c.from) - 3600_000);
+  return end;
 }

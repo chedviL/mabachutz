@@ -21,6 +21,7 @@ export const ACTIVITY_PROFILES: ActivityProfile[] = [
   { id: "kids-out", label: "יציאה עם ילדים לגן שעשועים/פארק", minFeel: 13, maxFeel: 28, maxRainProb: 25, maxWind: 28, words: ["גן שעשועים", "פארק", "ילדים בחוץ", "גינה ציבורית", "נדנדות"] },
   { id: "bike", label: "רכיבה על אופניים", minFeel: 8, maxFeel: 30, maxRainProb: 20, maxWind: 25, words: ["אופניים", "רכיבה", "לרכוב", "קורקינט"] },
   { id: "beach", label: "ים וחוף", minFeel: 24, maxFeel: 34, maxRainProb: 20, maxWind: 25, words: ["ים", "חוף", "לשחות", "בריכה"] },
+  { id: "photo", label: "צילומים בחוץ", minFeel: 6, maxFeel: 32, maxRainProb: 30, maxWind: 35, words: ["צילום", "צילומים", "לצלם", "מצלמה", "צלם", "צלמת", "סשן"] },
   { id: "drive", label: "נסיעה", minFeel: -50, maxFeel: 60, maxRainProb: 50, maxWind: 50, words: ["נסיעה", "לנסוע", "נוסעים", "לנהוג", "כביש"] },
 ];
 

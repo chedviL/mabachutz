@@ -8,14 +8,14 @@ import { type LocalStore, alertsFor, localAnswer } from "./local.js";
 import { OUT_OF_SCOPE } from "./templates.js";
 import { TOOL_DEFS, Tools, sourcesUsed } from "./tools.js";
 import { validateAnswer } from "./validate.js";
-import { parseWhen, type When } from "./when.js";
+import { isWeekSpan, parseWhen, type When } from "./when.js";
 
 export * from "./provider.js";
 export * from "./hebrew.js";
 export * from "./intents.js";
 export * from "./places.js";
 export * from "./when.js";
-export { localAnswer, alertsFor, dayPhrase, type LocalStore } from "./local.js";
+export { localAnswer, alertsFor, dayPhrase, sunsetAt, type LocalStore } from "./local.js";
 export * from "./validate.js";
 export { Tools, Ledger, TOOL_DEFS, type DataStore, type ToolDef } from "./tools.js";
 export { FactBook } from "./v2/book.js";
@@ -44,8 +44,11 @@ export async function ask(req: AskRequest, deps: AskDeps): Promise<AdvisorRespon
   // שם מקום או ביטוי זמן בלי מילת מפתח ("ירושלים מחר") – זו שאלת תחזית, לא מחוץ לתחום
   // תשובה קצרה לשאלה קודמת ("בירושלים", "ומחר?") – ממשיכים את אותה שאלה
   const shortReply = req.history.length > 0 && norm(req.q).split(" ").length <= 3 && (intent === "out_of_scope" || intent === "forecast")
-    && (matches.length > 0 || !!parseWhen(req.q, now, null) || /^\s*ו/.test(req.q));
-  if (shortReply && lastUser) { const li = detectIntent(lastUser); if (li !== "out_of_scope") intent = li; }
+    && (matches.length > 0 || !!parseWhen(req.q, now, null) || isWeekSpan(req.q) || /^\s*ו/.test(req.q));
+  const lastIntent: Intent = lastUser ? detectIntent(lastUser) : "out_of_scope";
+  if (shortReply && lastIntent !== "out_of_scope") intent = lastIntent;
+  // "מתי אני יכולה?" אחרי שאלה על פעילות (צילומים, טיול...) – ממשיכים את אותה פעילות
+  if (lastIntent === "activity" && (intent === "forecast" || intent === "out_of_scope") && hasWord(norm(req.q), ["מתי", "איזה יום", "באיזה יום", "אפשר", "יכול", "יכולה", "יכולים"])) intent = "activity";
   if (intent === "out_of_scope" && (matches.length || parseWhen(req.q, now, null))) intent = "forecast";
   // "ומה שם?" אחרי "איפה הכי..." – על המקום שבהקשר
   if (intent === "where" && isFollowup && hasWord(norm(req.q), ["שם", "פה", "כאן"])) intent = "forecast";
@@ -74,7 +77,9 @@ export async function ask(req: AskRequest, deps: AskDeps): Promise<AdvisorRespon
 
   // ---- זמן ----
   const ctxWhen: When | null = req.context.time ? { from: req.context.time.from, to: req.context.time.to, label: "" } : null;
-  const when = parseWhen(req.q, now, ctxWhen) ?? (isFollowup ? ctxWhen : null);
+  // "מה ללבוש באותו יום?" – הזמן שבהקשר
+  const sameTime = hasWord(norm(req.q), ["באותו יום", "באותו זמן", "באותה שעה", "ביום הזה"]);
+  const when = parseWhen(req.q, now, ctxWhen) ?? (isFollowup || sameTime ? ctxWhen : null);
 
   const tools = new Tools(store, req.profile);
   if (ctxPlace) tools.usedPlaces.set(ctxPlace.id, ctxPlace);
@@ -144,7 +149,7 @@ export async function ask(req: AskRequest, deps: AskDeps): Promise<AdvisorRespon
   let localTime: { from: string; to?: string } | undefined;
   if (!answer) {
     fallback = true;
-    const loc = await localAnswer({ q: req.q, intent, place: mainPlace, named, ctxPlace, when, profile: req.profile, store });
+    const loc = await localAnswer({ q: req.q, intent, place: mainPlace, named, ctxPlace, when, prev: lastIntent === "activity" ? lastUser : undefined, profile: req.profile, store });
     for (const n of loc.ran) tools.ran.add(n);
     localTime = loc.time;
     const blocks = [...loc.blocks];

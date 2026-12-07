@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { AskRequest, Cell, Place } from "@mabachutz/core";
-import { Ledger, ask, detectIntent, findPlaces, parseWhen, unbackedNumbers, type AIProvider } from "../src/index.js";
+import { Ledger, ask, detectIntent, findPlaces, parseWhen, sunsetAt, unbackedNumbers, type AIProvider } from "../src/index.js";
 
 const OUT = join(__dirname, "../../../data/out/v1");
 /** נתונים אמיתיים מ-data/out (לא ב-git): בלעדיהם – למשל ב-CI – הבדיקות האלה מדולגות */
@@ -97,5 +97,40 @@ d("ask – AI path with fake model", () => {
     const r = await ask(req("כמה מעלות עכשיו בירושלים?"), { store, ai: fake, closed: [] });
     expect(r.fallback).toBe(false);
     expect((r.blocks[0] as any).text).not.toContain("בטוח");
+  });
+});
+
+d("week span + activity context (צילומים שבוע הבא)", () => {
+  const bs = places.find((p) => p.id === "beit-shemesh")!;
+  const place = { cell: bs.cell, name: bs.name, lat: bs.lat, lon: bs.lon, id: bs.id };
+  const deps = { store, ai: null, closed: [] };
+  const ctx = (time: any = null) => ({ place, compare: [], time, layer: null });
+  const head = (r: any) => (r.blocks.find((b: any) => b.type === "headline") as any).text as string;
+  const text = (r: any) => (r.blocks.find((b: any) => b.type === "text") as any).text as string;
+  it("activity over the week → best day, never Shabbat or a closed day, photo profile", async () => {
+    const r = await ask(req("מתי אני יכולה לצאת לצילומים שבוע הבא", { context: ctx() }), deps);
+    expect(head(r)).toMatch(/^הכי מתאים/);
+    expect(head(r)).not.toContain("שבת");
+    expect(text(r)).toContain("צילומים");
+  });
+  it("'מתי אני יכולה בשבוע הקרוב' continues the previous activity", async () => {
+    const history = [{ role: "user" as const, text: "אני רוצה לצאת לצילומים" }, { role: "assistant" as const, text: "..." }];
+    const r = await ask(req("מתי אני יכולה בשבוע הקרוב", { context: ctx(), history }), deps);
+    expect(r.intent).toBe("activity");
+    expect(text(r)).toContain("צילומים");
+  });
+  it("rain over the week → rain headline", async () => {
+    const r = await ask(req("יהיה גשם בשבוע הקרוב?", { context: ctx() }), deps);
+    expect(head(r)).toMatch(/גשם/);
+  });
+  it("'באותו יום' uses the time in context", async () => {
+    const r1 = await ask(req("באיזה יום כדאי לטייל?", { context: ctx() }), deps);
+    const r2 = await ask(req("מה ללבוש באותו יום?", { context: ctx(r1.time) }), deps);
+    expect(r2.time?.from).toBe(r1.time?.from);
+  });
+  it("sunset estimate for Jerusalem in December ≈ 16:3x", () => {
+    const s = sunsetAt("2026-12-10", 31.78, 35.22);
+    expect(s.getUTCHours()).toBe(14);
+    expect(s.getUTCMinutes()).toBeGreaterThan(25);
   });
 });
