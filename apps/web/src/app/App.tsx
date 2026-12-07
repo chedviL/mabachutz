@@ -1,26 +1,28 @@
 /**
  * מעטפת: במה אחת (המפה) + פס היועץ + חלון המקום (spec 5, 7).
- * מחשב: חלון צף מימין. טלפון: גיליון תחתון בשלושה גבהים, שדה השאלה תמיד גלוי.
+ * מחשב: חלון צף מימין, ציר זמן לרוחב. טלפון: גיליון תחתון בשלושה גבהים, שדה השאלה תמיד גלוי.
  */
 import { isClosed } from "@mabachutz/core/time";
-import { AnimatePresence, LayoutGroup, motion } from "motion/react";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { AdvisorBar } from "../features/advisor/AdvisorBar";
+import { AnimatePresence, motion } from "motion/react";
+import { lazy, Suspense, useEffect, useMemo, useRef } from "react";
+import { AlertBanner } from "../features/alerts/Alerts";
+import { AskField, Chips, EntryAdvisor } from "../features/advisor/AdvisorBar";
 import { Conversation } from "../features/advisor/Conversation";
-import { legendGradient } from "../features/map/wx";
-import { hourAt, PlacePanel } from "../features/place/PlacePanel";
+import { CompactPlace, hourAt, PlacePanel } from "../features/place/PlacePanel";
 import { PlaceSearch } from "../features/search/PlaceSearch";
-import { NotNowBar, Timeline } from "../features/timeline/Timeline";
-import { applyAtmosphere, atmosphere } from "../lib/atmosphere";
-import { useCell, useData } from "../lib/data";
-import { hhmm } from "../lib/format";
+import { Timeline } from "../features/timeline/Timeline";
+import { he } from "../i18n/he";
+import { applyAtmosphere } from "../lib/atmosphere";
+import { loadStatic, useCell, useData } from "../lib/data";
 import { reducedMotion, useMobile, useNow } from "../lib/hooks";
 import { greeting, suggestions } from "../lib/suggest";
-import { he } from "../i18n/he";
-import { displayMs, type Layer, useApp } from "../state/store";
+import { displayMs, useApp } from "../state/store";
+import { Ic } from "../ui/Icons";
+import { enter } from "../ui/parts";
+import { MapControls, StatusLine, TopBar } from "./Chrome";
 import { Closed } from "./Closed";
 
-/** המפה נטענת בנפרד – המבט הראשון לא מחכה לה (כלל 10, spec 8.8) */
+/** המפה נטענת בנפרד – המבט הראשון לא מחכה לה (כלל 5) */
 const MapStage = lazy(() => import("../features/map/MapStage").then((m) => ({ default: m.MapStage })));
 
 export function App() {
@@ -31,193 +33,162 @@ export function App() {
   const home = useApp((s) => s.home);
   const time = useApp((s) => s.time);
   const msgs = useApp((s) => s.msgs);
+  const busy = useApp((s) => s.busy);
   const compare = useApp((s) => s.compare);
   const notice = useApp((s) => s.notice);
   const set = useApp((s) => s.set);
-  const mobile = useMobile();
-  const ctxCell = place?.cell ?? home?.cell;
-  const { data: cell } = useCell(ctxCell);
+  const sheet = useApp((s) => s.sheet);
+  const narrow = useMobile();
+  const { data: cell } = useCell(place?.cell ?? home?.cell);
 
-  // כניסה חוזרת: ישר על הבית (7.4)
-  useEffect(() => { if (!useApp.getState().place && home) set({ place: home }); }, []); // eslint-disable-line
+  // כניסה חוזרת: ישר על המקום השמור (7.4)
+  useEffect(() => { if (!useApp.getState().place && home) set({ place: home }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // אווירה לפי מזג האוויר והשעה המוצגים
+  // אווירה לפי מזג האוויר, השעה והעונה של הזמן המוצג
   const ms = displayMs({ time }, now);
-  useEffect(() => { applyAtmosphere(atmosphere(ms, cell ? hourAt(cell, ms) : undefined)); }, [ms, cell]);
+  useEffect(() => { applyAtmosphere(ms, cell ? hourAt(cell, ms) : undefined); }, [ms, cell]);
+
+  // הודעה זמנית נעלמת לבד
+  useEffect(() => { if (!notice) return; const t = setTimeout(() => set({ notice: null }), 6000); return () => clearTimeout(t); }, [notice, set]);
 
   const sug = useMemo(() => suggestions(cell, compare.length, now), [cell, compare.length, now]);
 
   // שבת וחג – לפי שעון המכשיר וגם לפי זמן הריצה בקובץ (13)
   const closed = meta ? isClosed(new Date(now), meta.closed) ?? isClosed(new Date(Math.max(now, Date.parse(meta.run))), meta.closed) : null;
   if (closed) return <Closed kind={closed.kind} />;
-  const entry = !place && msgs.length === 0; // מסך הכניסה (7.0)
+
+  const panelOpen = !!place || msgs.length > 0 || busy;
+  const reset = () => set({ place: null, compare: [], msgs: [], askTime: null, range: null, time: null, sheet: 0 });
+
+  const body = (
+    <>
+      {place && msgs.length === 0 && !busy ? <PlacePanel onClose={reset} /> : (
+        <>
+          {place ? <CompactPlace onClose={reset} /> : <ChatHeader onClose={reset} />}
+          <hr className="l-sep mx-5" />
+          <Conversation />
+          {msgs.length > 0 && !busy && (
+            <div className="px-5 pb-4"><button type="button" className="l-link text-[14px]" onClick={() => set({ msgs: [], askTime: null, range: null })}>{he.newChat}</button></div>
+          )}
+        </>
+      )}
+    </>
+  );
+  const askArea = (
+    <div className="shrink-0 px-4 pb-3 pt-2 sm:pb-4" style={{ paddingBottom: narrow ? "max(12px, env(safe-area-inset-bottom))" : undefined }}>
+      {msgs.length === 0 && !busy && !narrow && <div className="mb-2.5"><Chips items={sug} /></div>}
+      <AskField compact />
+    </div>
+  );
+
+  const sheetH = ["38dvh", "58dvh", "90dvh"][sheet];
 
   return (
-    <div className="relative h-full overflow-hidden">
-      <Suspense fallback={null}><MapStage /></Suspense>
-      <TopBar />
-      <StatusBanner />
-      {notice && (
-        <div role="status" className="glass absolute top-20 left-1/2 z-30 -translate-x-1/2 rounded-full px-4 py-2 text-sm">
-          {notice} <button type="button" className="ms-2 text-soft" aria-label={he.close} onClick={() => set({ notice: null })}>✕</button>
-        </div>
-      )}
-      <LayoutGroup>
-        {entry ? (
-          <EntryBar sug={sug} cellGreeting={greeting(cell)} mobile={mobile} />
-        ) : mobile ? (
-          <MobileSheet sug={sug} />
-        ) : (
-          <DesktopPanel sug={sug} />
+    <div className="l-stage relative h-full w-full overflow-hidden">
+      <Suspense fallback={null}><MapStage panelOpen={panelOpen} /></Suspense>
+      <TopBar narrow={narrow} />
+
+      {/* אזהרות, מצב נתונים והודעות – במרכז העליון */}
+      <div className="pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center gap-2 px-3" style={{ top: narrow ? 64 : 72, paddingRight: !narrow && panelOpen ? (msgs.length ? 492 : 452) : undefined, paddingLeft: !narrow ? 220 : undefined }}>
+        <div className="pointer-events-auto flex w-full max-w-[560px] flex-col gap-2"><AlertBanner /><StatusLine /></div>
+        <AnimatePresence>
+          {notice && (
+            <motion.div {...enter} role="status" className="l-banner pointer-events-auto">
+              <span>{notice}</span>
+              <button type="button" className="l-icon-btn" style={{ width: 30, height: 30 }} aria-label={he.close} onClick={() => set({ notice: null })}><Ic.close size={15} /></button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        {error && !meta && (
+          <div className="l-banner is-warn pointer-events-auto" role="alert">
+            <span>{he.dataError}</span>
+            <button type="button" className="l-chip" style={{ minHeight: 32 }} onClick={() => void loadStatic()}>{he.retry}</button>
+          </div>
         )}
-      </LayoutGroup>
-      {!mobile && (
-        <div className="absolute inset-x-4 bottom-4 z-10 flex flex-col items-center gap-2 lg:start-[470px] md:start-[420px]">
-          <NotNowBar />
-          <div className="w-full"><Timeline /></div>
-        </div>
+      </div>
+
+      {!narrow && <div className="absolute bottom-[118px] left-4 z-10"><MapControls /></div>}
+
+      {/* מסך כניסה */}
+      <AnimatePresence>
+        {!panelOpen && (
+          <motion.div key="entry" {...enter}
+            className={narrow ? "absolute inset-x-0 bottom-0 z-10 flex flex-col gap-2 p-3" : "pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 px-6 pt-10"}
+            style={narrow ? { paddingBottom: "max(12px, env(safe-area-inset-bottom))" } : undefined}>
+            {narrow && <Timeline compact />}
+            <div className="pointer-events-auto w-full" style={{ maxWidth: 640 }}>
+              <EntryAdvisor greeting={greeting(cell)} suggestions={sug} autoFocus={!narrow} />
+            </div>
+            <p className="m-0 text-center text-[14.5px] l-soft" style={{ textShadow: "0 0 8px var(--map-halo)" }}>{he.orClickMap}</p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* חלון המקום / השיחה */}
+      <AnimatePresence>
+        {panelOpen && (narrow ? (
+          <MobileSheet key="sheet" height={sheetH!} footer={askArea}>{body}</MobileSheet>
+        ) : (
+          <motion.section key="panel"
+            initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 24 }}
+            transition={{ duration: reducedMotion() ? 0 : 0.42, ease: [0.22, 1, 0.36, 1] }}
+            className="l-panel absolute right-4 top-[76px] bottom-[112px] z-20 flex flex-col"
+            style={{ width: msgs.length ? 460 : 420, maxWidth: "calc(100vw - 32px)", transition: "width 320ms var(--ease-out)" }}
+            aria-label={place?.name ?? "שיחה"}>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{body}</div>
+            {askArea}
+          </motion.section>
+        ))}
+      </AnimatePresence>
+
+      {/* ציר הזמן */}
+      {!narrow && <div className="absolute inset-x-4 bottom-4 z-10">{<Timeline />}</div>}
+      {narrow && panelOpen && (
+        <div className="absolute inset-x-3 z-10" style={{ bottom: `calc(${sheetH} + 8px)`, transition: "bottom 400ms var(--ease-out)" }}><Timeline compact /></div>
       )}
+
       <PlaceSearch />
-      {error && !meta && <div className="glass absolute inset-x-4 top-24 z-40 rounded-2xl p-4 text-center">{he.dataError}</div>}
     </div>
   );
 }
 
-function TopBar() {
-  const set = useApp((s) => s.set);
-  const layer = useApp((s) => s.layer);
-  const mobile = useMobile();
+function ChatHeader({ onClose }: { onClose: () => void }) {
   return (
-    <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-3 md:p-4">
-      <div className="glass pointer-events-auto flex items-center gap-2 rounded-2xl px-4 py-2">
-        <h1 className="font-display text-xl font-bold tracking-tight">{he.appName}</h1>
-      </div>
-      <div className="pointer-events-auto flex items-start gap-2">
-        <button type="button" className="glass ring-accent h-11 rounded-2xl px-4" onClick={() => set({ searchOpen: true })} aria-label={he.search}>
-          🔍{!mobile && <span className="ms-2 text-soft">{he.searchPlaceholder}</span>}
-        </button>
-        <LayerPicker value={layer} onChange={(l) => set({ layer: l })} />
-      </div>
+    <header className="flex items-center gap-2 ps-5 pe-2 pt-3 pb-3">
+      <h2 className="l-title m-0 flex-1 text-[18px]">{he.appName}</h2>
+      <button type="button" className="l-icon-btn" aria-label={he.close} onClick={onClose}><Ic.close size={20} /></button>
     </header>
   );
 }
 
-function LayerPicker({ value, onChange }: { value: Layer; onChange: (l: Layer) => void }) {
-  const ls: Layer[] = ["temperature", "rain", "clouds"];
-  return (
-    <div className="glass rounded-2xl p-1">
-      <div role="radiogroup" aria-label={he.layersTitle} className="flex gap-1">
-        {ls.map((l) => (
-          <button key={l} type="button" role="radio" aria-checked={value === l} onClick={() => onChange(l)}
-            className={`ring-accent h-9 rounded-xl px-3 text-sm ${value === l ? "bg-accent text-white" : ""}`}>{he.layers[l]}</button>
-        ))}
-      </div>
-      <div className="mt-1 px-1 pb-1">
-        <div className="h-1.5 rounded-full" style={{ background: legendGradient(value) }} />
-        <div className="mt-0.5 flex justify-between text-[11px] text-soft">{he.legend[value].map((w, i) => <span key={i}>{w}</span>)}</div>
-      </div>
-    </div>
-  );
-}
-
-function StatusBanner() {
-  const meta = useData((s) => s.meta);
-  const now = useNow();
-  const [online, setOnline] = useState(navigator.onLine);
-  useEffect(() => {
-    const on = () => setOnline(true), off = () => setOnline(false);
-    addEventListener("online", on); addEventListener("offline", off);
-    return () => { removeEventListener("online", on); removeEventListener("offline", off); };
-  }, []);
-  if (!meta) return null;
-  const age = now - Date.parse(meta.run);
-  const msg = !online ? he.offline(hhmm(meta.run)) : age > 6 * 3600_000 ? he.staleBad(hhmm(meta.run)) : age > 3.5 * 3600_000 ? he.stale(hhmm(meta.run)) : null;
-  if (!msg) return null;
-  return <div role="status" className={`absolute top-16 left-1/2 z-20 -translate-x-1/2 rounded-full px-4 py-1.5 text-sm ${age > 6 * 3600_000 ? "bg-amber-200 text-amber-950" : "glass"}`}>{msg}</div>;
-}
-
-const spring = { type: "spring", stiffness: 380, damping: 36 } as const;
-
-/** מסך הכניסה: פס היועץ במרכז (מחשב) / בתחתית קרוב לאגודל (טלפון) */
-function EntryBar({ sug, cellGreeting, mobile }: { sug: string[]; cellGreeting: string; mobile: boolean }) {
-  return (
-    <div className={`pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center px-3 ${mobile ? "bottom-3" : "top-1/2 -translate-y-1/2"}`}>
-      <motion.div layoutId="advisor" transition={reducedMotion() ? { duration: 0 } : spring}
-        className="glass pointer-events-auto w-full max-w-[640px] rounded-3xl p-4 md:p-5">
-        <AdvisorBar greeting={cellGreeting} suggestions={sug} autoFocus={!mobile} />
-      </motion.div>
-      <p className="glass pointer-events-auto mt-3 rounded-full px-4 py-1.5 text-sm text-soft">{he.orClickMap}</p>
-      {mobile && <div className="pointer-events-auto mt-2 w-full"><Timeline thin /></div>}
-    </div>
-  );
-}
-
-function PanelBody({ compact }: { compact?: boolean }) {
-  const place = useApp((s) => s.place);
-  const msgs = useApp((s) => s.msgs);
-  return (
-    <>
-      {place && <PlacePanel compact={compact || msgs.length > 0} />}
-      {msgs.length > 0 && <div className={place ? "divide mt-4 pt-4" : ""}><Conversation /></div>}
-    </>
-  );
-}
-
-function DesktopPanel({ sug }: { sug: string[] }) {
-  const set = useApp((s) => s.set);
-  const msgs = useApp((s) => s.msgs);
-  return (
-    <aside className={`glass absolute top-20 bottom-24 start-4 z-20 flex flex-col rounded-[20px] transition-[width] duration-300 ${msgs.length ? "w-[560px]" : "w-[420px]"} max-w-[calc(100vw-2rem)] md:max-lg:w-[380px]`}>
-      <div className="flex justify-end px-3 pt-2">
-        <button type="button" className="h-8 w-8 rounded-full text-soft hover:bg-black/5" aria-label={he.close}
-          onClick={() => set({ place: null, compare: [], msgs: [], askTime: null, range: null })}>✕</button>
-      </div>
-      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-5 pb-3"><PanelBody /></div>
-      <motion.div layoutId="advisor" transition={reducedMotion() ? { duration: 0 } : spring} className="divide shrink-0 p-4">
-        <AdvisorBar suggestions={sug} compact />
-      </motion.div>
-    </aside>
-  );
-}
-
-/** טלפון: גיליון תחתון בשלושה גבהים (7.2): תקציר · חצי · מלא */
-function MobileSheet({ sug }: { sug: string[] }) {
+/** טלפון: גיליון תחתון בשלושה גבהים (7.2) – גרירה או הקשה על הידית */
+function MobileSheet({ height, children, footer }: { height: string; children: React.ReactNode; footer: React.ReactNode }) {
   const sheet = useApp((s) => s.sheet);
   const set = useApp((s) => s.set);
-  const heights = ["34dvh", "58dvh", "90dvh"];
-  const [drag, setDrag] = useState<{ y0: number; dy: number } | null>(null);
+  const drag = useRef<{ y0: number; dy: number } | null>(null);
   const end = () => {
-    if (!drag) return;
-    const next = drag.dy < -50 ? Math.min(2, sheet + 1) : drag.dy > 50 ? Math.max(0, sheet - 1) : sheet;
-    setDrag(null);
-    if (drag.dy > 50 && sheet === 0) set({ place: null, msgs: [], compare: [] });
-    else set({ sheet: next as 0 | 1 | 2 });
+    const d = drag.current;
+    drag.current = null;
+    if (!d) return;
+    if (Math.abs(d.dy) < 8) { set({ sheet: ((sheet + 1) % 3) as 0 | 1 | 2 }); return; }
+    set({ sheet: (d.dy < -40 ? Math.min(2, sheet + 1) : d.dy > 40 ? Math.max(0, sheet - 1) : sheet) as 0 | 1 | 2 });
   };
   return (
-    <>
-      <div className="absolute inset-x-2 z-10" style={{ bottom: `calc(${heights[sheet]} + 8px)` }}>
-        <div className="flex flex-col items-center gap-1"><NotNowBar /><div className="w-full"><Timeline thin /></div></div>
-      </div>
-      <AnimatePresence>
-        <motion.section
-          layoutId="advisor"
-          transition={reducedMotion() ? { duration: 0 } : spring}
-          className="glass absolute inset-x-0 bottom-0 z-20 flex flex-col rounded-t-[24px]"
-          style={{ height: heights[sheet], transform: drag ? `translateY(${Math.max(-60, drag.dy)}px)` : undefined, transition: drag ? "none" : "height .3s ease" }}
-        >
-          <div className="flex shrink-0 cursor-grab touch-none justify-center py-2"
-            onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); setDrag({ y0: e.clientY, dy: 0 }); }}
-            onPointerMove={(e) => drag && setDrag({ ...drag, dy: e.clientY - drag.y0 })}
-            onPointerUp={end} onPointerCancel={end}
-            onClick={() => !drag && set({ sheet: ((sheet + 1) % 3) as 0 | 1 | 2 })}
-            role="button" aria-label="שינוי גובה החלון" tabIndex={0}
-            onKeyDown={(e) => { if (e.key === "Enter") set({ sheet: ((sheet + 1) % 3) as 0 | 1 | 2 }); }}>
-            <span className="h-1.5 w-12 rounded-full bg-[color-mix(in_srgb,var(--atm-ink)_25%,transparent)]" />
-          </div>
-          <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-4"><PanelBody compact={sheet === 0} /></div>
-          <div className="divide shrink-0 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"><AdvisorBar suggestions={sheet === 0 ? [] : sug} compact /></div>
-        </motion.section>
-      </AnimatePresence>
-    </>
+    <motion.section
+      initial={{ y: "100%" }} animate={{ y: 0, height }} exit={{ y: "100%" }}
+      transition={{ type: "spring", stiffness: 380, damping: 40 }}
+      className="l-panel absolute inset-x-0 bottom-0 z-20 flex flex-col"
+      style={{ borderEndStartRadius: 0, borderEndEndRadius: 0 }}
+    >
+      <button type="button" className="mx-auto grid h-7 w-20 shrink-0 touch-none place-items-center" aria-label="שינוי גובה החלון"
+        onPointerDown={(e) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); drag.current = { y0: e.clientY, dy: 0 }; }}
+        onPointerMove={(e) => { if (drag.current) drag.current.dy = e.clientY - drag.current.y0; }}
+        onPointerUp={end} onPointerCancel={() => { drag.current = null; }}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); set({ sheet: ((sheet + 1) % 3) as 0 | 1 | 2 }); } }}>
+        <span className="block h-1 w-10 rounded-full" style={{ background: "var(--line-strong)" }} />
+      </button>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
+      {footer}
+    </motion.section>
   );
 }

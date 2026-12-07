@@ -39,6 +39,8 @@ type S = {
   notice: string | null;
   /** שאלה שממתינה לבחירת מקום (אחרי שאלת הבהרה) */
   pendingQ: string | null;
+  /** תצוגה פשוטה: בלי תלת־ממד ובלי תנועה מיותרת (מכשירים חלשים / העדפה) */
+  simple: boolean;
   set: (p: Partial<Omit<S, "set">>) => void;
 };
 
@@ -74,12 +76,14 @@ export const useApp = create<S>((set) => ({
   searchOpen: false,
   notice: null,
   pendingQ: null,
+  simple: localStorage.getItem("mb.simple") === "1",
   set: (p) => set(p),
 }));
 
 useApp.subscribe((s, prev) => {
   if (s.msgs !== prev.msgs) localStorage.setItem(LS_CHAT, JSON.stringify({ at: Date.now(), msgs: s.msgs.slice(-30) }));
   if (s.home !== prev.home) localStorage.setItem(LS_HOME, JSON.stringify(s.home));
+  if (s.simple !== prev.simple) localStorage.setItem("mb.simple", s.simple ? "1" : "0");
 });
 
 /** הזמן המוצג במילישניות (עכשיו אם לא נבחר) */

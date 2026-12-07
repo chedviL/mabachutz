@@ -26,7 +26,7 @@ export function runActions(actions: MapAction[]): void {
         const p = resolve(a.place);
         if (!p) break;
         if (!s.place || s.place.cell !== p.cell) s.set({ place: p, compare: [] });
-        map?.flyTo({ center: [p.lon, p.lat], zoom: a.zoom ?? 9, padding: viewPadding(), duration: anim ? 1800 : 0, essential: false });
+        map?.flyTo({ center: [p.lon, p.lat], zoom: a.zoom ?? 9, padding: viewPadding(), pitch: s.simple ? 0 : 38, duration: anim ? 1800 : 0, essential: false });
         break;
       }
       case "fit": {

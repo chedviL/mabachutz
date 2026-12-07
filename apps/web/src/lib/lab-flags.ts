@@ -5,4 +5,4 @@ export const lab: { world: string | null } = { world: null };
 export const labHeaders = (): Record<string, string> => (lab.world ? { "x-lab-world": lab.world, "x-lab-clock": new Date().toISOString() } : {});
 
 /** מאיפה נטענים הקבצים הסטטיים */
-export const dataBase = (): string => (lab.world ? `/lab-data/${lab.world}/v1/` : "/data/v1/");
+export const dataBase = (): string => (lab.world ? `/lab-data/${lab.world}/v1/` : `${import.meta.env.BASE_URL}data/v1/`);
