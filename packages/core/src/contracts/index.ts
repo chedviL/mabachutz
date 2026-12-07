@@ -18,6 +18,20 @@ export const ClosedWindow = z.object({
 });
 export type ClosedWindow = z.infer<typeof ClosedWindow>;
 
+/** אזהרה רשמית (spec 10.11) – כלשונה, מהשירות המטאורולוגי. הטקסט לא נערך. */
+export const Alert = z.object({
+  id: z.string(),
+  title: z.string(),
+  text: z.string(),
+  level: z.enum(["yellow", "orange", "red"]).nullable(),
+  /** סוף התוקף, אם הופיע בנוסח ("עד 08/12 ב-10"). null = לא ידוע */
+  until: z.string().nullable(),
+  updated: z.string(),
+  source: z.literal("ims"),
+  url: z.string(),
+});
+export type Alert = z.infer<typeof Alert>;
+
 /** spec 17.1 */
 export const Meta = z.object({
   run: z.string(),
@@ -25,7 +39,9 @@ export const Meta = z.object({
   grid: z.object({ step: z.number(), bbox: z.tuple([z.number(), z.number(), z.number(), z.number()]) }),
   cells: z.array(z.string()),
   closed: z.array(ClosedWindow),
-  alerts: z.array(z.unknown()),
+  alerts: z.array(Alert),
+  /** האם מקור האזהרות נקרא בהצלחה בריצה הזו. false ← "אזהרות רשמיות לא זמינות כרגע" (10.11) – לעולם לא שתיקה */
+  alertsOk: z.boolean().optional(),
   stale: z.boolean(),
   /** זמני כניסה ויציאה לשבת/חג הקרובים בערים מייצגות (10.10) */
   shabbat: z.array(z.object({ city: z.string(), lat: z.number(), lon: z.number(), in: z.string(), out: z.string() })).optional(),
@@ -131,6 +147,14 @@ export const Block = z.discriminatedUnion("type", [
   z.object({ type: z.literal("hourly_chart"), cell: z.string(), from: z.string(), to: z.string() }),
   z.object({ type: z.literal("sources"), items: z.array(Source) }),
   z.object({ type: z.literal("followups"), items: z.array(z.string()).max(3) }),
+  /** השוואה בין מקומות (9.5) – ערכים מחושבים; המסקנה מחושבת בכללים */
+  z.object({ type: z.literal("compare_table"), rows: z.array(z.object({
+    id: z.string(), name: z.string(), t: z.number(), feel: z.number(), rainProb: z.number(), wind: z.number(),
+  })).min(2).max(3), best: z.string().nullable(), at: z.string() }),
+  /** כרטיסי ימים (9.5) – נבנים מקובץ התא */
+  z.object({ type: z.literal("day_cards"), cell: z.string(), dates: z.array(z.string()).min(1).max(7) }),
+  /** אזהרה רשמית כלשונה (9.5, 9.8.5) */
+  z.object({ type: z.literal("alert"), title: z.string(), text: z.string(), level: z.enum(["yellow", "orange", "red"]).nullable(), url: z.string() }),
 ]);
 export type Block = z.infer<typeof Block>;
 

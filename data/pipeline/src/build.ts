@@ -30,6 +30,19 @@ export function buildDaily(hours: Hour[]): Day[] {
   });
 }
 
+/**
+ * צירי הזמן של הריצה (spec 8.5): שעתי מ-24 שעות אחורה ועד 72 קדימה, ואחר כך כל 3 שעות עד 7 ימים.
+ * אותו ציר לקובץ התא ולשכבות המפה – כך הכרטיס, היועץ והמפה רואים את אותן שעות.
+ */
+export function forecastTimes(now: Date): string[] {
+  const t0 = Math.floor(now.getTime() / 3600_000) * 3600_000;
+  const out: number[] = [];
+  for (let h = -24; h <= 72; h++) out.push(t0 + h * 3600_000);
+  // אחרי 72 שעות – רק שעות שמתחלקות ב-3 בשעון אוניברסלי (02:00, 05:00... בישראל), עד סוף היום השביעי
+  for (let t = t0 + 73 * 3600_000; t <= t0 + 7 * 86400_000; t += 3600_000) if (new Date(t).getUTCHours() % 3 === 2) out.push(t);
+  return out.map((t) => new Date(t).toISOString());
+}
+
 export function buildCell(r: Raw, now: Date): Cell {
   const today = ilParts(now).date;
   const yesterdayDate = ilParts(new Date(now.getTime() - 86400_000)).date;
@@ -41,7 +54,7 @@ export function buildCell(r: Raw, now: Date): Cell {
   const next12 = r.hours.filter((h) => Date.parse(h.at) >= now.getTime() - 3600_000).slice(0, 12);
   return Cell.parse({
     id: r.id, lat: r.lat, lon: r.lon, elev: r.elev,
-    hourly: r.hours.filter((h) => Date.parse(h.at) >= now.getTime() - 26 * 3600_000 && Date.parse(h.at) <= now.getTime() + 73 * 3600_000).map(round1),
+    hourly: (() => { const keep = new Set(forecastTimes(now)); return r.hours.filter((h) => keep.has(h.at)).map(round1); })(),
     daily: days.filter((d) => d.date >= today),
     yesterday,
     derived: {
@@ -57,8 +70,7 @@ export function buildCell(r: Raw, now: Date): Cell {
 
 /** שכבות למפה (אבטיפוס: JSON משותף; בשלב 2 – טקסטורת "סרט") */
 export function buildGrid(raw: Raw[], now: Date) {
-  const t0 = Math.floor(now.getTime() / 3600_000) * 3600_000 - 24 * 3600_000;
-  const times = Array.from({ length: 24 + 73 }, (_, i) => new Date(t0 + i * 3600_000).toISOString());
+  const times = forecastTimes(now);
   const pick = (r: Raw, f: (h: Hour) => number) => {
     const by = new Map(r.hours.map((h) => [h.at, h]));
     return times.map((t) => { const h = by.get(t); return h ? Math.round(f(h) * 10) / 10 : null; });

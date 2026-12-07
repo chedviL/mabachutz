@@ -7,9 +7,10 @@
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Cell, type Observation, type Place, cellCenter, cellIdFor, closedWindows, isClosed, ISRAEL_BBOX, GRID_STEP, nextShabbatTimes } from "@mabachutz/core";
+import { type Alert, type Cell, type Observation, type Place, cellCenter, cellIdFor, closedWindows, isClosed, ISRAEL_BBOX, GRID_STEP, nextShabbatTimes } from "@mabachutz/core";
 import { KeyPool, imsTokens, loadEnv } from "@mabachutz/core/node-env";
 import { buildCell, buildGrid, buildScan, gridMeta, writeRun } from "./build.js";
+import { fetchAlerts } from "./alerts.js";
 import { fetchObservations } from "./ims.js";
 import { fetchForecast } from "./open-meteo.js";
 
@@ -79,9 +80,15 @@ if (tokens.length) {
   } catch (err) { console.warn("IMS נכשל:", (err as Error).message); }
 } else console.log("IMS: אין טוקן – מדלגים");
 
+// ---- אזהרות רשמיות (10.11) – כשל לא עוצר את הריצה, אבל מסומן במפורש ----
+let alerts: Alert[] = [];
+let alertsOk = false;
+try { alerts = await fetchAlerts(now); alertsOk = true; console.log(`אזהרות רשמיות: ${alerts.length} בתוקף`); }
+catch (err) { console.warn("אזהרות רשמיות לא זמינות:", (err as Error).message); }
+
 const run = now.toISOString();
 await writeRun(OUT, {
   cells, grid: buildGrid(okRaw, now), scan: buildScan(okRaw, now, run), places, outline: outlineText, obs,
-  meta: { run, sources, grid: gridMeta(), cells: cells.map((c) => c.id), closed, alerts: [], stale: false, shabbat: nextShabbatTimes(now) },
+  meta: { run, sources, grid: gridMeta(), cells: cells.map((c) => c.id), closed, alerts, alertsOk, stale: false, shabbat: nextShabbatTimes(now) },
 });
 console.log(`נכתב ל-${OUT}: ${cells.length} תאים, ${places.length} ישובים, ${closed.length} חלונות סגירה`);

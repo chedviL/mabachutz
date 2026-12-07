@@ -47,7 +47,7 @@ export function parseWhen(question: string, now: Date, ctx: When | null): When |
     const wd = new Date(`${today}T12:00:00Z`).getUTCDay();
     for (let i = 0; i < 7; i++) {
       const d = DAYS[i]!;
-      if (q.includes(`ביומ ${d}`) || q.includes(`יומ ${d}`) || (i === 6 && hasWord(q, ["שבת"]))) {
+      if (q.includes(`ביומ ${d}`) || q.includes(`יומ ${d}`) || (i >= 2 && i <= 5 && hasWord(q, [`ב${d}`])) || (i === 6 && hasWord(q, ["שבת"]))) {
         date = addDays(today, (i - wd + 7) % 7); dayLabel = i === 6 ? "בשבת" : `ביום ${d}`;
         break;
       }

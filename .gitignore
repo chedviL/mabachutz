@@ -17,3 +17,4 @@ data/worlds/
 tests/advisor-eval/runs/
 test-results/
 playwright-report/
+data/tiles/terrain/

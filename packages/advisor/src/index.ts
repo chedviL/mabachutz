@@ -1,10 +1,12 @@
 import { type AdvisorResponse, type AskRequest, type Block, type Place, ilParts, isClosed, type ClosedWindow } from "@mabachutz/core";
 import { detectIntent, type Intent } from "./intents.js";
+import { hasWord, norm } from "./hebrew.js";
 import { findPlaces } from "./places.js";
 import { systemPrompt } from "./prompt.js";
 import { type AIProvider, QuotaError, type Turn } from "./provider.js";
-import { OUT_OF_SCOPE, templateAnswer } from "./templates.js";
-import { type DataStore, TOOL_DEFS, Tools, sourcesUsed } from "./tools.js";
+import { type LocalStore, alertsFor, localAnswer } from "./local.js";
+import { OUT_OF_SCOPE } from "./templates.js";
+import { TOOL_DEFS, Tools, sourcesUsed } from "./tools.js";
 import { validateAnswer } from "./validate.js";
 import { parseWhen, type When } from "./when.js";
 
@@ -13,6 +15,7 @@ export * from "./hebrew.js";
 export * from "./intents.js";
 export * from "./places.js";
 export * from "./when.js";
+export { localAnswer, alertsFor, dayPhrase, type LocalStore } from "./local.js";
 export * from "./validate.js";
 export { Tools, Ledger, TOOL_DEFS, type DataStore, type ToolDef } from "./tools.js";
 export { FactBook } from "./v2/book.js";
@@ -22,7 +25,7 @@ export type { StoreV2 } from "./v2/store.js";
 
 const MAX_ROUNDS = 4;
 
-export type AskDeps = { store: DataStore; ai: AIProvider | null; closed: ClosedWindow[]; timeoutMs?: number };
+export type AskDeps = { store: LocalStore; ai: AIProvider | null; closed: ClosedWindow[]; timeoutMs?: number };
 
 const toCtxPlace = (p: Place) => ({ cell: p.cell, name: p.name, lat: p.lat, lon: p.lon, id: p.id });
 
@@ -36,10 +39,16 @@ export async function ask(req: AskRequest, deps: AskDeps): Promise<AdvisorRespon
   let intent: Intent = detectIntent(req.q);
   const isFollowup = req.history.length > 0 && /^\s*(ו|ומה|ואם|ומתי|ואיך|ופה|ושם)/.test(req.q);
   if (intent === "out_of_scope" && isFollowup) intent = detectIntent(lastUser);
-  if (intent === "out_of_scope" && !isFollowup) return { blocks: OUT_OF_SCOPE, actions: [], intent, fallback: false };
-
   // ---- מקום (5.6): מהשאלה ← מההקשר ← הבהרה ----
   const matches = findPlaces(req.q, store.places);
+  // שם מקום או ביטוי זמן בלי מילת מפתח ("ירושלים מחר") – זו שאלת תחזית, לא מחוץ לתחום
+  // תשובה קצרה לשאלה קודמת ("בירושלים", "ומחר?") – ממשיכים את אותה שאלה
+  const shortReply = req.history.length > 0 && norm(req.q).split(" ").length <= 3 && (intent === "out_of_scope" || intent === "forecast");
+  if (shortReply && lastUser) { const li = detectIntent(lastUser); if (li !== "out_of_scope") intent = li; }
+  if (intent === "out_of_scope" && (matches.length || parseWhen(req.q, now, null))) intent = "forecast";
+  // "ומה שם?" אחרי "איפה הכי..." – על המקום שבהקשר
+  if (intent === "where" && isFollowup && hasWord(norm(req.q), ["שם", "פה", "כאן"])) intent = "forecast";
+  if (intent === "out_of_scope" && !isFollowup) return { blocks: OUT_OF_SCOPE, actions: [], intent, fallback: false };
   const amb = matches.find((m) => "ambiguous" in m);
   const chosen = amb && "ambiguous" in amb && req.context.place ? amb.ambiguous.find((p) => p.cell === req.context.place!.cell) : undefined;
   if (chosen) matches.splice(matches.indexOf(amb!), 1, { place: chosen });
@@ -130,26 +139,28 @@ export async function ask(req: AskRequest, deps: AskDeps): Promise<AdvisorRespon
     throw new Error("too many rounds");
   }
 
-  // ---- נפילה לתבנית (9.8 / 9.12) ----
+  // ---- נפילה ליועץ הדטרמיניסטי (9.8 / 9.12) ----
+  let localTime: { from: string; to?: string } | undefined;
   if (!answer) {
     fallback = true;
-    const p = mainPlace;
-    const from = when?.from ?? now.toISOString();
-    const to = when?.to ?? new Date(Date.parse(from) + 6 * 3600_000).toISOString();
-    if (intent === "compare" && named.length >= 2) await runTool("compare_places", { places: named.slice(0, 3).map((x) => x.id), at: when?.from ?? now.toISOString() });
-    else if (p) {
-      if (intent === "clothing") await runTool("get_clothing", { place: p.id, from, to });
-      else if (intent === "rain") await runTool("get_rain_next", { place: p.id });
-      else if (intent === "activity") await runTool("get_activity_windows", { place: p.id, activity: /כביס|לתלות/.test(req.q) ? "laundry" : "walk", date: ilParts(new Date(from)).date });
-      else if (when && ilParts(new Date(when.from)).date !== ilParts(now).date) await runTool("get_daily", { place: p.id, days: 3 });
-      else await runTool("get_now", { place: p.id });
+    const loc = await localAnswer({ q: req.q, intent, place: mainPlace, named, ctxPlace, when, profile: req.profile, store });
+    for (const n of loc.ran) tools.ran.add(n);
+    localTime = loc.time;
+    const blocks = [...loc.blocks];
+    if (loc.chart) {
+      const at = blocks.findIndex((x) => x.type === "text");
+      blocks.splice(at >= 0 ? at + 1 : blocks.length, 0, { type: "hourly_chart", ...loc.chart });
     }
-    answer = { blocks: templateAnswer(intent, results, when?.label ?? ""), actions: defaultActions(intent, named, when, now) };
+    answer = { blocks, actions: loc.actions };
+  } else {
+    // אזהרה רשמית בתוקף לאזור – השרת מוסיף גם אם ה-AI לא הוסיף (9.8.5)
+    const al = alertsFor(mainPlace, store.meta.alerts, now).slice(0, 2);
+    if (al.length) answer.blocks.unshift(...al.map((x) => ({ type: "alert" as const, title: x.title, text: x.text, level: x.level, url: x.url })));
   }
 
   const blocks = [...answer.blocks];
   const usedHourly = tools.hourlyAsked;
-  if (usedHourly && when?.to) blocks.splice(1, 0, { type: "hourly_chart", cell: usedHourly.cell, from: usedHourly.from, to: usedHourly.to });
+  if (usedHourly && when?.to && !blocks.some((x) => x.type === "hourly_chart")) blocks.splice(1, 0, { type: "hourly_chart", cell: usedHourly.cell, from: usedHourly.from, to: usedHourly.to });
   const sources = sourcesUsed(tools.ran, store.meta.sources, now);
   if (sources.length) blocks.push({ type: "sources", items: sources });
 
@@ -162,16 +173,8 @@ export async function ask(req: AskRequest, deps: AskDeps): Promise<AdvisorRespon
   return {
     blocks, actions, intent, fallback, run: store.meta.run,
     place: newPlace ? { cell: newPlace.cell, name: newPlace.name, lat: newPlace.lat, lon: newPlace.lon } : null,
-    ...(when ? { time: { from: when.from, ...(when.to ? { to: when.to } : {}) } } : {}),
+    ...(when ? { time: { from: when.from, ...(when.to ? { to: when.to } : {}) } } : localTime ? { time: localTime } : {}),
   } as AdvisorResponse;
-}
-
-function defaultActions(intent: Intent, named: Place[], when: When | null, now: Date): AdvisorResponse["actions"] {
-  const a: AdvisorResponse["actions"] = [];
-  if (intent === "compare" && named.length >= 2) a.push({ type: "compare", places: named.slice(0, 3).map((p) => p.id) });
-  if (intent === "where") a.push({ type: "show_layer", layer: "rain" }, { type: "fit", israel: true }, { type: "set_time", from: now.toISOString() });
-  if (intent === "rain" && !when) a.push({ type: "show_layer", layer: "rain" });
-  return a;
 }
 
 function numbersIn(s: string): number[] {

@@ -54,7 +54,7 @@ describe("ask – template mode (no AI)", () => {
   const deps = { store, ai: null, closed: [] };
   it("immediate question with place (20.2)", async () => {
     const r = await ask(req("מה ללבוש מחר בירושלים?"), deps);
-    expect(r.blocks[0]!.type).toBe("headline");
+    expect(r.blocks.find((b) => b.type !== "alert")!.type).toBe("headline"); // אזהרה רשמית – ראשונה (9.5)
     expect(r.place?.name).toBe("ירושלים");
     expect(r.actions.map((a) => a.type)).toEqual(expect.arrayContaining(["fly_to", "set_time"]));
   });
