@@ -13,7 +13,7 @@ import {
 import { hasWord, norm } from "./hebrew.js";
 import type { Intent } from "./intents.js";
 import type { DataStore } from "./tools.js";
-import { type When, isNextWeek, isWeekSpan } from "./when.js";
+import { type When, beyondForecast, isNextWeek, isWeekSpan } from "./when.js";
 
 export type LocalStore = DataStore & {
   meta: DataStore["meta"] & {
@@ -169,6 +169,8 @@ export async function localAnswer(inp: LocalInput): Promise<LocalOut> {
 
   if (hasWord(nq, ["רוח", "רוחות", "נחלשת", "נחלש", "מתחזקת", "סוער", "תריסים"]) && ["forecast", "now", "explain"].includes(inp.intent)) return wind(inp, p, cell, out);
   const span = isWeekSpan(q) && !inp.when;
+  // "מתי יהיה הכי קר/חם" – קיצון בטווח התחזית, לא "עכשיו"
+  if (["forecast", "now", "explain"].includes(inp.intent) && hasWord(nq, ["הכי קר", "הכי חם", "הקר ביותר", "החם ביותר", "הכי קרה", "הכי חמה", "הכי קרים", "הכי חמים"])) return extremes(inp, p, cell, out);
   if (inp.intent === "activity" && span) return activity(inp, p, cell, out);
   if (inp.intent === "rain" && span) return week(inp, p, cell, out);
   if (inp.intent === "activity" && hasWord(nq, ["לצאת", "יוצא", "יוצאת"]) && !hasWord(nq, ["מתי", "איזה", "להליכה", "לטיול", "לריצה"]) && (hasWord(nq, ["עכשיו", "עוד מעט", "בקרוב", "לחכות"]) || !inp.when)) return goOut(inp, p, cell, out);
@@ -640,18 +642,23 @@ function bestDay(inp: LocalInput, p: Place, cell: Cell, prof: (typeof ACTIVITY_P
     if (next.length >= 2) days = next;
     else if (last) note = ` התחזית מגיעה רק עד ${hebDayName(last.date, today).replace(/^(?!היום|מחר|שבת)/, "יום ")}, אז בדקתי את הימים הקרובים.`;
   }
+  if (beyondForecast(inp.q) && cell.daily.at(-1)) note = ` התחזית מגיעה רק עד ${hebDayName(cell.daily.at(-1)!.date, today).replace(/^(?!היום|מחר|שבת)/, "יום ")}, אז בדקתי עד אז.`;
+  const sun = hasWord(norm(inp.q), ["שמש", "שמשי", "שמשית", "שמשיים", "בהיר", "בהירה", "שמיים בהירים", "אור טוב"]);
+  const CLOUDY: Partial<Record<WeatherCode, number>> = { clear: 0, "partly-cloudy": 1, cloudy: 3, fog: 3, dust: 3 };
   const mid = (prof.minFeel + prof.maxFeel) / 2;
-  const score = (d: (typeof days)[number]) => -Math.abs((d.feelMax + d.feelMin) / 2 + 3 - mid) - d.rainProb / 8 - Math.max(0, d.windMax - prof.maxWind) / 4;
+  const score = (d: (typeof days)[number]) => -Math.abs((d.feelMax + d.feelMin) / 2 + 3 - mid) - d.rainProb / 8 - Math.max(0, d.windMax - prof.maxWind) / 4 - (sun ? (CLOUDY[d.code] ?? 4) * 1.5 : 0);
   const ranked = [...days].sort((a, b) => score(b) - score(a));
   const best = ranked[0];
   if (!best) { out.blocks.push({ type: "headline", text: "אין לי תחזית לימים הקרובים." }); return out; }
   const second = ranked[1];
   const wet = best.rainProb >= 40;
-  out.blocks.push({ type: "headline", text: `הכי מתאים ${dayPhrase(best.date, now)}: ${range(best.min, best.max)}, ${wet ? "אבל ייתכן גשם" : "יבש"}.` });
+  const sky = sun ? (best.code === "clear" ? "שמשי" : best.code === "partly-cloudy" ? "שמש ועננים" : "אבל מעונן") : "";
+  out.blocks.push({ type: "headline", text: `הכי מתאים ${dayPhrase(best.date, now)}: ${range(best.min, best.max)}, ${wet ? "אבל ייתכן גשם" : sky || "יבש"}.` });
   // שעות נוחות ביום הנבחר – אם יש לו תחזית שעתית
   const bestEnd = activityEnd(best.date, p, prof.id, prof.id === "laundry" ? 17 : 19, closed);
   const hs = hoursIn(cell.hourly, ilToDate(best.date, prof.id === "laundry" ? 8 : 7).toISOString(), new Date(bestEnd - 3600_000).toISOString());
-  const run = hs.length >= 3 ? goodRuns(judgeHours(hs, prof))[0] : undefined;
+  // רוצים שמש – שעה מעוננת (מעל 60%) לא נחשבת נוחה
+  const run = hs.length >= 3 ? goodRuns(judgeHours(hs, prof).map((v, i) => (sun && hs[i]!.cloud > 60 ? { ...v, ok: false } : v)))[0] : undefined;
   const bits = [`${p.name}, ל${prof.label}.`, run ? `הכי נוח בערך ${run.from}–${run.to}.` : `מורגש עד ${r(best.feelMax)}°.`];
   if (second && score(second) > score(best) - 1.5) bits.push(`גם ${dayPhrase(second.date, now)} סביר.`);
   if (run && closed.some((c) => ilParts(new Date(c.from)).date === best.date)) bits[1] = bits[1]!.replace(/.$/, " – לפני כניסת השבת.");
@@ -722,4 +729,37 @@ function activityEnd(date: string, p: Place, profId: string, h1: number, closed:
   if (!["laundry", "sit-outside", "drive"].includes(profId)) end = Math.min(end, Math.ceil(sunsetAt(date, p.lat, p.lon).getTime() / 3600_000) * 3600_000);
   for (const c of closed ?? []) if (ilParts(new Date(c.from)).date === date) end = Math.min(end, Date.parse(c.from) - 3600_000);
   return end;
+}
+
+/** "מתי יהיה הכי קר/חם" – הבוקר הקר ביותר / הצהריים החמים ביותר בטווח התחזית */
+function extremes(inp: LocalInput, p: Place, cell: Cell, out: LocalOut): LocalOut {
+  const now = inp.store.now;
+  const { date: today, hour } = ilParts(now);
+  const nq = norm(inp.q);
+  out.ran.add("get_daily");
+  const hot = hasWord(nq, ["הכי חם", "החם ביותר", "הכי חמה", "הכי חמים"]);
+  // היום נחשב רק אם הקיצון עוד לפנינו (בוקר קר – לפני 06:00, צהריים חמים – לפני 14:00)
+  const days = cell.daily.filter((d) => d.date > today || (d.date === today && hour < (hot ? 14 : 6))).slice(0, 7);
+  if (!days.length) { out.blocks.push({ type: "headline", text: "אין לי תחזית לימים הקרובים." }); return out; }
+  const last = days.at(-1)!;
+  const upTo = `עד ${hebDayName(last.date, today).replace(/^(?!היום|מחר|שבת)/, "יום ")}`;
+  const tail = beyondForecast(inp.q) ? ` התחזית מגיעה רק ${upTo}.` : ` נבדק ${upTo}.`;
+  if (hot) {
+    const d = days.reduce((a, b) => (b.max > a.max ? b : a));
+    out.blocks.push({ type: "headline", text: `הכי חם ${dayPhrase(d.date, now)}: עד ${r(d.max)}°.` });
+    out.blocks.push({ type: "text", text: `${p.name}. מורגש עד ${r(d.feelMax)}° בצהריים.${tail}` });
+    out.actions.push({ type: "set_time", from: ilToDate(d.date, 13).toISOString() });
+    out.time = { from: ilToDate(d.date, 7).toISOString(), to: ilToDate(d.date, 19).toISOString() };
+  } else {
+    const night = days.reduce((a, b) => (b.min < a.min ? b : a));
+    const day = days.reduce((a, b) => (b.max < a.max ? b : a));
+    out.blocks.push({ type: "headline", text: `הכי קר ${dayPhrase(night.date, now)} לפנות בוקר: עד ${r(night.min)}°.` });
+    const dayBit = day.date === night.date ? "זה גם היום הקר ביותר" : `היום הקר ביותר – ${dayPhrase(day.date, now)}, עד ${r(day.max)}° בצהריים`;
+    out.blocks.push({ type: "text", text: `${p.name}. מורגש עד ${r(night.feelMin)}°. ${dayBit}.${tail}` });
+    out.actions.push({ type: "set_time", from: ilToDate(night.date, 5).toISOString() });
+    out.time = { from: ilToDate(night.date, 5).toISOString(), to: ilToDate(night.date, 19).toISOString() };
+  }
+  out.blocks.push({ type: "day_cards", cell: cell.id, dates: days.map((d) => d.date) });
+  out.blocks.push({ type: "followups", items: ["מה ללבוש באותו יום?", "יהיה גשם השבוע?"] });
+  return out;
 }

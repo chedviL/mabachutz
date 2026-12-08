@@ -150,3 +150,26 @@ describe("nearestObs – a station measurement only when close and fresh", () =>
     expect(nearestObs(null, { lat: 31.78, lon: 35.2 }, now)).toBeNull();
   });
 });
+
+d("extremes and two-week activity questions", () => {
+  const bs = places.find((p) => p.id === "beit-shemesh") ?? ({} as Place);
+  const place = { cell: bs.cell, name: bs.name, lat: bs.lat, lon: bs.lon, id: bs.id };
+  const deps = { store, ai: null, closed: [] };
+  const ctx = { place, compare: [], time: null, layer: null };
+  const head = (r: any) => (r.blocks.find((b: any) => b.type === "headline") as any).text as string;
+  const text = (r: any) => (r.blocks.find((b: any) => b.type === "text") as any).text as string;
+  it("'מתי יהיה הכי קר בשבועיים הקרובים' → coldest time, says the forecast range", async () => {
+    const r = await ask(req("מתי יהיה הכי קר בשבועיים הקרובים ?", { context: ctx }), deps);
+    expect(head(r)).toMatch(/^הכי קר/);
+    expect(text(r)).toContain("התחזית מגיעה רק עד");
+  });
+  it("'מתי הכי חם השבוע' → hottest day", async () => {
+    expect(head(await ask(req("מתי הכי חם השבוע?", { context: ctx }), deps))).toMatch(/^הכי חם/);
+  });
+  it("'צילומי חוץ … בשבועיים הקרובים … שמשי' → best day for photography, with sky", async () => {
+    const r = await ask(req("אבל אני רוצה לצאת לצילומי חוץ , מתי יהיה הכי סביר בשבועיים הקרובים ? אני צריכה שמשי", { context: ctx }), deps);
+    expect(head(r)).toMatch(/^הכי מתאים/);
+    expect(head(r)).toMatch(/שמש|מעונן|גשם/);
+    expect(text(r)).toContain("צילומים");
+  });
+});

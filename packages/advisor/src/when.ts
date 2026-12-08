@@ -94,7 +94,11 @@ export function parseWhen(question: string, now: Date, ctx: When | null): When |
 
 /** "שבוע הבא" / "בשבוע הקרוב" / "בימים הקרובים" – שאלה על כמה ימים, לא על טווח שעות */
 export function isWeekSpan(q: string): boolean {
-  return hasWord(norm(q), ["שבוע הבא", "בשבוע הבא", "לשבוע הבא", "השבוע", "בשבוע הקרוב", "השבוע הקרוב", "בימים הקרובים", "הימים הקרובים", "בהמשך השבוע", "שבוע"]);
+  return hasWord(norm(q), ["שבוע הבא", "בשבוע הבא", "לשבוע הבא", "השבוע", "בשבוע הקרוב", "השבוע הקרוב", "בימים הקרובים", "הימים הקרובים", "בהמשך השבוע", "שבוע", "שבועיים", "חודש", "בחודש הקרוב"]);
+}
+/** טווח שמעבר לתחזית (7 ימים) – "שבועיים", "חודש" */
+export function beyondForecast(q: string): boolean {
+  return hasWord(norm(q), ["שבועיים", "חודש", "בחודש הקרוב"]);
 }
 /** "שבוע הבא" במובן המדויק – מיום ראשון הבא */
 export function isNextWeek(q: string): boolean {
