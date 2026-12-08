@@ -12,6 +12,7 @@ import { he } from "../i18n/he";
 import { type CtxPlace, deviceId, uid, useApp } from "../state/store";
 import { fetchCell, fetchObs, fetchScan, loadStatic, useData } from "./data";
 import { lab, labHeaders } from "./lab-flags";
+import { reloadForNewVersion } from "./version";
 
 export function profile(): AskRequest["profile"] {
   try { return JSON.parse(localStorage.getItem("mb.profile") ?? "{}"); } catch { return {}; }
@@ -57,6 +58,8 @@ export async function sendQuestion(q: string, opts: { silent?: boolean } = {}): 
   const text = q.trim().slice(0, 300);
   const s = useApp.getState();
   if (!text || s.busy) return;
+  // גרסה חדשה באוויר – הקוד שכאן ישן; טוענים מחדש והשאלה נשלחת שוב אחרי הטעינה
+  if (!opts.silent && reloadForNewVersion(text)) return;
   const msgs = opts.silent ? s.msgs : [...s.msgs, { id: uid(), role: "user" as const, text }];
   s.set({ msgs, busy: true, draft: "", sheet: s.sheet < 1 ? 1 : s.sheet, notice: null });
   const askedAt = Date.now();
