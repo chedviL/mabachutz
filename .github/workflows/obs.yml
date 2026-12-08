@@ -1,0 +1,67 @@
+# מדידות מתחנות השירות המטאורולוגי – כל 10 דקות (GitHub עלול לעכב ריצות מתוזמנות בכמה דקות).
+# מעדכן באתר שכבר פורסם רק את data/v1/obs.json ואת זמן המקור ב-meta.json; התחזית מתעדכנת ב-publish.
+# בשבת ובחג – לא רץ (spec 13). אין מדידה חדשה / המקור נכשל ← לא מפרסמים, והמדידות הקודמות נשארות.
+name: obs
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: obs
+  cancel-in-progress: true
+
+jobs:
+  obs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Shabbat and holiday guard
+        id: guard
+        run: npx tsx scripts/ci/guard.ts
+
+      - name: Current site (gh-pages)
+        if: steps.guard.outputs.closed != 'true'
+        run: |
+          git fetch -q --depth 1 origin gh-pages
+          echo "BASE=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_ENV"
+          git worktree add -q site FETCH_HEAD
+
+      - name: Fetch observations
+        id: obs
+        if: steps.guard.outputs.closed != 'true'
+        env:
+          IMS_API_TOKEN: ${{ secrets.IMS_API_TOKEN }}
+        run: |
+          set +e
+          npx tsx scripts/ci/obs.ts site
+          code=$?
+          if [ $code -eq 0 ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; elif [ $code -ne 2 ]; then exit $code; fi
+
+      - name: Publish (single commit, only if nobody published meanwhile)
+        if: steps.obs.outputs.changed == 'true'
+        working-directory: site
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          MSG="$(git log -1 --format=%s | sed 's/ · obs .*//') · obs $(node -p "require('./data/v1/meta.json').sources.find(s=>s.id==='ims').updated")"
+          git add -A data/v1
+          TREE=$(git write-tree)
+          C=$(git commit-tree "$TREE" -m "$MSG")
+          git push -q --force-with-lease=gh-pages:"$BASE" "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$C":refs/heads/gh-pages \
+            || echo "::notice::the site was published meanwhile – skipping (the full publish has fresh observations)"

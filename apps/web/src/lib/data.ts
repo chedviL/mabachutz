@@ -1,5 +1,5 @@
 /** "סטטי קודם" (כלל 5): כל המבט הראשון מקבצים סטטיים בלבד – בלי שרת ובלי AI */
-import type { Cell, Meta, Place, Scan } from "@mabachutz/core/contracts";
+import type { Cell, Meta, Observation, Place, Scan } from "@mabachutz/core/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { create } from "zustand";
 import { dataBase } from "./lab-flags";
@@ -45,6 +45,19 @@ export function fetchCell(id: string): Promise<Cell | null> {
     cellCache.set(key, p);
   }
   return p;
+}
+
+/** מדידות מתחנות (obs.json) – מתעדכנות בנפרד מהתחזית (כל ~10 דקות), לכן מטמון קצר */
+let obsP: { at: number; p: Promise<Observation[] | null> } | null = null;
+export function fetchObs(): Promise<Observation[] | null> {
+  if (!obsP || Date.now() - obsP.at > 5 * 60_000) {
+    const p = j<Observation[]>(`obs.json?_=${Math.floor(Date.now() / 300_000)}`).catch(() => { obsP = null; return null; });
+    obsP = { at: Date.now(), p };
+  }
+  return obsP.p;
+}
+export function useObs() {
+  return useQuery({ queryKey: ["obs"], queryFn: fetchObs, staleTime: 5 * 60_000, refetchInterval: 10 * 60_000 });
 }
 
 let scanP: Promise<Scan | null> | null = null;

@@ -1,5 +1,5 @@
 /** חלון המקום – הרכיב המרכזי (spec 5.4). כל הכרטיסים מחושבים מהקובץ הסטטי, בלי AI. */
-import { alertsFor } from "@mabachutz/advisor";
+import { alertsFor, nearestObs } from "@mabachutz/advisor";
 import type { Alert, Cell, Day, Hour } from "@mabachutz/core/contracts";
 import { CLOTHING_LABEL, clothingFor } from "@mabachutz/core/rules";
 import { ilParts, nearestHourIndex } from "@mabachutz/core/time";
@@ -7,7 +7,7 @@ import { useState } from "react";
 import { he, CODE_LABEL } from "../../i18n/he";
 import { profile } from "../../lib/advisor";
 import { todOf } from "../../lib/atmosphere";
-import { useCell, useData } from "../../lib/data";
+import { useCell, useData, useObs } from "../../lib/data";
 import { dayLabel, hhmm, whenLabel } from "../../lib/format";
 import { type CtxPlace, displayMs, useApp } from "../../state/store";
 import { Ic, WxIcon } from "../../ui/Icons";
@@ -46,7 +46,7 @@ export function PlacePanel({ onClose }: { onClose: () => void }) {
     <article aria-label={`מזג האוויר ב${place.name}`}>
       <PlaceHeader place={place} onClose={onClose} />
       {alerts.length > 0 && <div className="mx-5 mt-3 flex flex-col gap-2">{alerts.slice(0, 2).map((a) => <AlertCard key={a.id} a={a} compact />)}{alerts.length > 2 && <span className="text-[13px] l-soft">{he.alerts.more(alerts.length - 2)}</span>}</div>}
-      <PlaceHero cell={cell} h={h} ms={ms} isNow={isNow} />
+      <PlaceHero cell={cell} h={h} ms={ms} isNow={isNow} place={place} />
       <Wear cell={cell} ms={ms} isNow={isNow} />
       {date === today && <MiniCards cell={cell} h={h} />}
       {showShabbatCard() && <div className="mx-5 mt-3"><ShabbatCard cell={cell} /></div>}
@@ -89,7 +89,9 @@ export function PlaceHeader({ place, onClose }: { place: CtxPlace; onClose?: () 
   );
 }
 
-function PlaceHero({ cell, h, ms, isNow }: { cell: Cell; h: Hour; ms: number; isNow: boolean }) {
+function PlaceHero({ cell, h, ms, isNow, place }: { cell: Cell; h: Hour; ms: number; isNow: boolean; place: CtxPlace }) {
+  const { data: obs } = useObs();
+  const ob = isNow ? nearestObs(obs, place, new Date()) : null;
   return (
     <div className="px-5">
       <div className="mt-3 flex items-end gap-4">
@@ -99,6 +101,12 @@ function PlaceHero({ cell, h, ms, isNow }: { cell: Cell; h: Hour; ms: number; is
           <span className="text-[15px]">{CODE_LABEL[h.code]} · {he.feels} <Deg v={h.feel} className="text-[19px]" /></span>
         </div>
       </div>
+      {ob && (
+        <p className="mt-2 mb-0 flex flex-wrap items-center gap-x-2 text-[14px]">
+          <KindTag kind="observation"><Deg v={ob.o.t} /></KindTag>
+          <span className="l-soft">{he.measured(Math.max(1, Math.round(ob.ageMin)), Math.round(ob.km))}</span>
+        </p>
+      )}
       {isNow && <p className="mt-3 mb-0 text-[17px] leading-snug">{cell.derived.sentence}</p>}
     </div>
   );

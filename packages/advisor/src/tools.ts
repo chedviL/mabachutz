@@ -68,6 +68,7 @@ export function sourcesUsed(ran: Set<string>, all: DataStore["meta"]["sources"],
   const data = [...ran].filter((n) => n !== "find_place");
   if (!data.length) return [];
   const out = all.filter((s) => s.kind === "forecast");
+  if (data.includes("get_observation")) out.push(...all.filter((s) => s.kind === "observation"));
   if (data.some((n) => ESTIMATE_TOOLS.has(n))) out.push({ id: "mabachutz", kind: "estimate", updated: now.toISOString() });
   return out;
 }

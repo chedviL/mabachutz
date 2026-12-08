@@ -27,6 +27,8 @@ export const he = {
   } as const,
   feels: "מורגש",
   updated: (t: string) => `עודכן ${t}`,
+  /** מדידה מתחנה קרובה בחלון המקום */
+  measured: (min: number, km: number) => `בתחנה ${km < 1.5 ? "קרובה" : `${km} ק"מ מכאן`}, לפני ${min} דק׳`,
   saveHome: "שמירה כמקום שלי",
   isHome: "המקום שלי",
   close: "סגירה",

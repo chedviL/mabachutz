@@ -10,7 +10,7 @@ import { cellIdFor } from "@mabachutz/core/geo";
 import { runActions } from "../features/map/actions";
 import { he } from "../i18n/he";
 import { type CtxPlace, deviceId, uid, useApp } from "../state/store";
-import { fetchCell, fetchScan, loadStatic, useData } from "./data";
+import { fetchCell, fetchObs, fetchScan, loadStatic, useData } from "./data";
 import { lab, labHeaders } from "./lab-flags";
 
 export function profile(): AskRequest["profile"] {
@@ -23,9 +23,10 @@ function localStore(): LocalStore | null {
   return {
     now: new Date(),
     places: d.places,
-    meta: { run: d.meta.run, sources: d.meta.sources, shabbat: d.meta.shabbat, alerts: d.meta.alerts, alertsOk: d.meta.alertsOk },
+    meta: { run: d.meta.run, sources: d.meta.sources, shabbat: d.meta.shabbat, alerts: d.meta.alerts, alertsOk: d.meta.alertsOk, closed: d.meta.closed },
     getCell: fetchCell,
     scan: fetchScan,
+    obs: fetchObs,
   };
 }
 

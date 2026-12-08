@@ -6,10 +6,10 @@ import { useEffect, useRef, useState } from "react";
 import { CODE_LABEL, he } from "../../i18n/he";
 import { answerClarify, sendQuestion } from "../../lib/advisor";
 import { useCell, useData } from "../../lib/data";
-import { dayLabel, hhmm, whenLabel } from "../../lib/format";
+import { dayLabel, whenLabel } from "../../lib/format";
 import { type Msg, useApp } from "../../state/store";
 import { Ic, WxIcon } from "../../ui/Icons";
-import { Deg, KindTag, Mark, Words, enter } from "../../ui/parts";
+import { Deg, Mark, Words, enter } from "../../ui/parts";
 import { AlertCard } from "../alerts/Alerts";
 import { runActions } from "../map/actions";
 import { HourlyChart } from "./HourlyChart";
@@ -80,7 +80,6 @@ function AdvisorMsg({ m, fresh }: { m: Msg; fresh: boolean }) {
       <div className="min-w-0 flex-1 space-y-2.5">
         {blocks.map((b, i) => <BlockView key={i} b={b} q={m.q ?? ""} fresh={fresh} res={res} />)}
         <div className="flex flex-wrap items-center gap-2">
-          <Provenance res={res} />
           {!m.heldActions && fresh && <ActionNotes actions={res.actions} />}
           {m.heldActions && (
             <button type="button" className="l-chip" style={{ minHeight: 32, fontSize: 13.5 }}
@@ -92,14 +91,6 @@ function AdvisorMsg({ m, fresh }: { m: Msg; fresh: boolean }) {
       </div>
     </div>
   );
-}
-
-/** תחזית / הערכה – במילים, בלי מונחים טכניים */
-function Provenance({ res }: { res: AdvisorResponse }) {
-  const meta = useData((s) => s.meta);
-  if (res.intent === "out_of_scope" || res.blocks.some((b) => b.type === "clarify")) return null;
-  const estimate = ["clothing", "activity", "shabbat", "compare", "where"].includes(res.intent);
-  return <KindTag kind={estimate ? "estimate" : "forecast"}>{meta ? he.updated(hhmm(meta.run)) : null}</KindTag>;
 }
 
 function ActionNotes({ actions }: { actions: MapAction[] }) {

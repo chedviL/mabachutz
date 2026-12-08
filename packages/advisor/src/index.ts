@@ -15,7 +15,7 @@ export * from "./hebrew.js";
 export * from "./intents.js";
 export * from "./places.js";
 export * from "./when.js";
-export { localAnswer, alertsFor, dayPhrase, sunsetAt, type LocalStore } from "./local.js";
+export { localAnswer, alertsFor, dayPhrase, sunsetAt, nearestObs, type LocalStore } from "./local.js";
 export * from "./validate.js";
 export { Tools, Ledger, TOOL_DEFS, type DataStore, type ToolDef } from "./tools.js";
 export { FactBook } from "./v2/book.js";

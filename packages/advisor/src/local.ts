@@ -5,7 +5,7 @@
  * הניסוח קצר כברירת מחדל (9.15): שורה תחתונה + משפט נימוק. ההמחשה (גרף/טבלה/כרטיסים) מוצגת לפי בקשה.
  */
 import {
-  type Alert, type Block, type Cell, type Hour, type MapAction, type Place, type Profile, type Scan, type WeatherCode,
+  type Alert, type Block, type Cell, type Observation, type Hour, type MapAction, type Place, type Profile, type Scan, type WeatherCode,
   ACTIVITY_PROFILES, CLOTHING_LABEL, GENERAL_PROFILE, THRESHOLDS, addDays, clothingFor, dirWord, distanceKm, goodRuns,
   hebDayName, hhmm, hoursIn, ilParts, ilToDate, judgeHours, mainObstacle, nearestHourIndex, rainEpisodes, rainNext, trends,
   windWord,
@@ -23,6 +23,8 @@ export type LocalStore = DataStore & {
     closed?: { from: string; to: string; kind?: string }[] | undefined;
   };
   scan?: () => Promise<Scan | null>;
+  /** מדידות אחרונות מתחנות השירות המטאורולוגי (obs.json), אם יש */
+  obs?: () => Promise<Observation[] | null>;
 };
 
 export type LocalInput = {
@@ -180,14 +182,36 @@ export async function localAnswer(inp: LocalInput): Promise<LocalOut> {
     default: {
       if (hasWord(nq, ["השבוע", "שבוע", "התחממות", "התקררות", "גל", "בימים הקרובים", "סוף השבוע", "מגמה"]) && !inp.when?.to) return week(inp, p, cell, out);
       if (inp.when && inp.when.label !== "עכשיו") return forecast(inp, p, cell, inp.when, out);
-      return nowAnswer(p, cell, out, now);
+      return nowAnswer(p, cell, out, now, nearestObs(await inp.store.obs?.().catch(() => null), p, now));
     }
   }
 }
 
-function nowAnswer(p: Place, cell: Cell, out: LocalOut, now: Date): LocalOut {
+/** תחנה קרובה (עד 8 ק"מ) עם מדידת טמפרטורה מהשעה האחרונה – אחרת אין */
+export function nearestObs(list: Observation[] | null | undefined, at: { lat: number; lon: number }, now: Date, maxKm = 8, maxMin = 60): { o: Observation & { t: number }; km: number; ageMin: number } | null {
+  let best: { o: Observation & { t: number }; km: number; ageMin: number } | null = null;
+  for (const o of list ?? []) {
+    if (o.t == null) continue;
+    const ageMin = (now.getTime() - Date.parse(o.at)) / 60_000;
+    if (ageMin > maxMin || ageMin < -10) continue;
+    const km = distanceKm(o, at);
+    if (km <= maxKm && (!best || km < best.km)) best = { o: o as Observation & { t: number }, km, ageMin: Math.max(0, ageMin) };
+  }
+  return best;
+}
+
+function nowAnswer(p: Place, cell: Cell, out: LocalOut, now: Date, ob: ReturnType<typeof nearestObs> = null): LocalOut {
   const h = cell.hourly[nearestHourIndex(cell.hourly, now)]!;
   out.ran.add("get_now");
+  if (ob) {
+    // מדידה – מסומנת במפורש כמדידה, והתחזית מוצגת כתחזית (כלל 6)
+    out.ran.add("get_observation");
+    out.blocks.push({ type: "headline", text: `${r(ob.o.t)}° עכשיו, לפי מדידה.` });
+    const where = ob.km < 1.5 ? "בתחנת מדידה של השירות המטאורולוגי" : `בתחנת מדידה של השירות המטאורולוגי, ${r(ob.km)} ק"מ מכאן`;
+    out.blocks.push({ type: "text", text: `${p.name}: נמדד ${where}, לפני ${Math.max(1, r(ob.ageMin))} דקות. בתחזית לשעה הזו: ${CODE_HE[h.code]}, מורגש ${r(h.feel)}°.` });
+    out.blocks.push({ type: "followups", items: ["מה ללבוש היום?", ilParts(now).hour >= 17 ? "איך יהיה מחר?" : "יהיה גשם היום?"] });
+    return out;
+  }
   const gap = h.feel - h.t;
   out.blocks.push({ type: "headline", text: `${r(h.t)}°, ${CODE_HE[h.code]}${Math.abs(gap) >= 1.5 ? `. מורגש ${r(h.feel)}°` : ""}.` });
   const today = ilParts(now).date;

@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { AskRequest, Cell, Place } from "@mabachutz/core";
-import { Ledger, ask, detectIntent, findPlaces, parseWhen, sunsetAt, unbackedNumbers, type AIProvider } from "../src/index.js";
+import { Ledger, ask, detectIntent, findPlaces, nearestObs, parseWhen, sunsetAt, unbackedNumbers, type AIProvider } from "../src/index.js";
 
 const OUT = join(__dirname, "../../../data/out/v1");
 /** נתונים אמיתיים מ-data/out (לא ב-git): בלעדיהם – למשל ב-CI – הבדיקות האלה מדולגות */
@@ -133,5 +133,20 @@ d("week span + activity context (צילומים שבוע הבא)", () => {
     const s = sunsetAt("2026-12-10", 31.78, 35.22);
     expect(s.getUTCHours()).toBe(14);
     expect(s.getUTCMinutes()).toBeGreaterThan(25);
+  });
+});
+
+describe("nearestObs – a station measurement only when close and fresh", () => {
+  const now = new Date("2026-12-08T10:00:00Z");
+  const o = (lat: number, at: string, t: number | null = 12) => ({ id: 1, name: "X", lat, lon: 35.2, at, t, rh: null, wind: null, windDir: null, rain: null });
+  it("picks the nearest fresh station", () => {
+    const r = nearestObs([o(31.80, "2026-12-08T09:50:00Z", 11), o(31.78, "2026-12-08T09:40:00Z", 9)], { lat: 31.78, lon: 35.2 }, now);
+    expect(r?.o.t).toBe(9);
+  });
+  it("ignores stations that are far, stale or without temperature", () => {
+    expect(nearestObs([o(32.2, "2026-12-08T09:50:00Z")], { lat: 31.78, lon: 35.2 }, now)).toBeNull();
+    expect(nearestObs([o(31.78, "2026-12-08T08:30:00Z")], { lat: 31.78, lon: 35.2 }, now)).toBeNull();
+    expect(nearestObs([o(31.78, "2026-12-08T09:50:00Z", null)], { lat: 31.78, lon: 35.2 }, now)).toBeNull();
+    expect(nearestObs(null, { lat: 31.78, lon: 35.2 }, now)).toBeNull();
   });
 });
