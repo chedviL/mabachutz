@@ -293,6 +293,9 @@ function rain(inp: LocalInput, p: Place, cell: Cell, out: LocalOut): LocalOut {
   const nq = norm(inp.q);
   out.ran.add("get_rain_next");
   out.actions.push({ type: "show_layer", layer: "rain" });
+  // "פרקי הגשם מעכשיו עד מחר", "רצוף בלי הפוגות?" – סקירה של כל פרקי הגשם בטווח, לא רק הקרוב
+  const longWhen = !!inp.when?.to && Date.parse(inp.when.to) - Date.parse(inp.when.from) > 14 * 3600_000;
+  if (hasWord(nq, ["פרקי", "פרקים", "סקירה", "רצוף", "רציף", "ברציפות", "הפוגות", "בלי הפוגה", "הפסקות", "עד מחר", "לאורך"]) || longWhen) return rainOverview(inp, p, cell, out);
   const ending = hasWord(nq, ["נגמר", "ייגמר", "יגמר", "ייפסק", "יפסק", "הפוגה", "יפסיק", "מפסיק", "יתבהר", "נגמרים"]);
   if (inp.when && inp.when.label !== "עכשיו") {
     const to = inp.when.to ?? new Date(Date.parse(inp.when.from) + 3600_000).toISOString();
@@ -315,7 +318,11 @@ function rain(inp: LocalInput, p: Place, cell: Cell, out: LocalOut): LocalOut {
     const end = eps[0] && Date.parse(eps[0].from) <= now.getTime() + 3600_000 ? eps[0].to : null;
     if (wetNow && end) {
       out.blocks.push({ type: "headline", text: `הגשם צפוי להיחלש בערך ב-${hhmm(end)}.` });
-      out.blocks.push({ type: "text", text: `${p.name}. ${eps[1] ? `גשם נוסף צפוי בערך ${hhmm(eps[1].from)}–${hhmm(eps[1].to)}.` : "אחר כך כנראה יבש."} הערכה לפי התחזית השעתית – לא מדויק לדקות.` });
+      // הגשם הבא – עד מחר בערב, לא רק 12 שעות (אחרת "אחר כך יבש" כשמחר שוב יורד)
+      const today = ilParts(now).date, tomorrow = addDays(today, 1);
+      const later = rainEpisodes(hoursIn(cell.hourly, now.toISOString(), ilToDate(tomorrow, 22).toISOString()))[1];
+      const day = (iso: string) => (ilParts(new Date(iso)).date === today ? "" : "מחר ");
+      out.blocks.push({ type: "text", text: `${p.name}. ${later ? `גשם נוסף צפוי בערך ${day(later.from)}${hhmm(later.from)}–${hhmm(later.to)}.` : "אחר כך כנראה יבש עד מחר בערב."} הערכה לפי התחזית השעתית – לא מדויק לדקות.` });
       out.blocks.push({ type: "followups", items: ["מה ללבוש?", "איך יהיה מחר?"] });
       return out;
     }
@@ -761,5 +768,46 @@ function extremes(inp: LocalInput, p: Place, cell: Cell, out: LocalOut): LocalOu
   }
   out.blocks.push({ type: "day_cards", cell: cell.id, dates: days.map((d) => d.date) });
   out.blocks.push({ type: "followups", items: ["מה ללבוש באותו יום?", "יהיה גשם השבוע?"] });
+  return out;
+}
+
+/** סקירת פרקי הגשם מעכשיו ועד סוף הטווח (ברירת מחדל: מחר בערב) – כל הפרקים וההפוגות ביניהם */
+function rainOverview(inp: LocalInput, p: Place, cell: Cell, out: LocalOut): LocalOut {
+  const now = inp.store.now;
+  const nq = norm(inp.q);
+  const today = ilParts(now).date, tomorrow = addDays(today, 1);
+  const longWhen = inp.when?.to && Date.parse(inp.when.to) - Date.parse(inp.when.from) > 14 * 3600_000;
+  const end = longWhen ? new Date(inp.when!.to!) : ilToDate(tomorrow, 22);
+  const hs = hoursIn(cell.hourly, now.toISOString(), end.toISOString());
+  out.ran.add("get_hourly");
+  out.time = { from: now.toISOString(), to: end.toISOString() };
+  if (!hs.length) { out.blocks.push({ type: "headline", text: "אין לי תחזית שעתית לזמן הזה." }); return out; }
+  const at = (iso: string) => {
+    if (Date.parse(iso) <= now.getTime() + 30 * 60_000) return "עכשיו";
+    const d = ilParts(new Date(iso)).date;
+    return d === today ? hhmm(iso) : `${d === tomorrow ? "מחר" : dayPhrase(d, now)} ${hhmm(iso)}`;
+  };
+  const endLabel = longWhen ? at(end.toISOString()) : "מחר בערב";
+  const eps = rainEpisodes(hs);
+  const asked = hasWord(nq, ["רצוף", "רציף", "ברציפות", "בלי הפוגה", "בלי הפוגות"]);
+  let head: string;
+  if (!eps.length) head = `לא צפוי גשם של ממש עד ${endLabel}.`;
+  else if (eps.length === 1 && Date.parse(eps[0]!.from) <= now.getTime() + 3600_000 && Date.parse(eps[0]!.to) >= end.getTime() - 3600_000) head = `${asked ? "כן, " : ""}גשם כמעט רצוף עד ${endLabel}.`;
+  else head = `${asked ? "לא רצוף: " : ""}${eps.length === 1 ? "פרק גשם אחד" : `${eps.length} פרקי גשם`} עד ${endLabel}${eps.length > 1 ? ", עם הפוגות ביניהם" : ""}.`;
+  out.blocks.push({ type: "headline", text: head });
+  // טווח: "עכשיו–08:00", "14:00–20:00", "מחר 06:00–11:00" – היום כתוב פעם אחת
+  const span = (a: string, b: string) => `${at(a)}–${ilParts(new Date(a)).date === ilParts(new Date(b)).date ? hhmm(b) : at(b)}`;
+  const parts: string[] = [];
+  eps.forEach((e, i) => {
+    const kind = e.mm >= 8 ? "גשם חזק" : e.mm >= 2 ? "גשם" : "גשם קל";
+    parts.push(`${span(e.from, e.to)}: ${kind} (סיכוי עד ${r(e.maxProb)}%)`);
+    const next = eps[i + 1];
+    if (next) parts.push(`הפוגה ${span(e.to, next.from)}`);
+  });
+  const lastEnd = eps.at(-1)?.to;
+  const tail = lastEnd && Date.parse(lastEnd) < end.getTime() - 3 * 3600_000 ? ` אחר כך כנראה יבש עד ${endLabel}.` : "";
+  out.blocks.push({ type: "text", text: `${p.name}. ${parts.length ? parts.join("; ") + "." : ""}${tail} הערכה לפי התחזית השעתית – לא מדויק לדקות.`.replace("  ", " ") });
+  out.chart = { cell: cell.id, from: now.toISOString(), to: end.toISOString() };
+  out.blocks.push({ type: "followups", items: ["צריך מטריה מחר?", "מה ללבוש מחר?"] });
   return out;
 }

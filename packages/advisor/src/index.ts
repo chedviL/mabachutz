@@ -79,7 +79,8 @@ export async function ask(req: AskRequest, deps: AskDeps): Promise<AdvisorRespon
   const ctxWhen: When | null = req.context.time ? { from: req.context.time.from, to: req.context.time.to, label: "" } : null;
   // "מה ללבוש באותו יום?" – הזמן שבהקשר
   const sameTime = hasWord(norm(req.q), ["באותו יום", "באותו זמן", "באותה שעה", "ביום הזה"]);
-  const when = parseWhen(req.q, now, ctxWhen) ?? (isFollowup || sameTime ? ctxWhen : null);
+  // "ומה צפוי בשבוע הקרוב?" – טווח של ימים; לא יורשים את הזמן של התשובה הקודמת
+  const when = parseWhen(req.q, now, ctxWhen) ?? ((isFollowup || sameTime) && !isWeekSpan(req.q) ? ctxWhen : null);
 
   const tools = new Tools(store, req.profile);
   if (ctxPlace) tools.usedPlaces.set(ctxPlace.id, ctxPlace);
@@ -179,7 +180,8 @@ export async function ask(req: AskRequest, deps: AskDeps): Promise<AdvisorRespon
   return {
     blocks, actions, intent, fallback, run: store.meta.run,
     place: newPlace ? { cell: newPlace.cell, name: newPlace.name, lat: newPlace.lat, lon: newPlace.lon } : null,
-    ...(when ? { time: { from: when.from, ...(when.to ? { to: when.to } : {}) } } : localTime ? { time: localTime } : {}),
+    // טווח מפורש מהשאלה קודם; נקודת זמן ("מעכשיו") – הטווח שהתשובה חישבה בפועל, אם יש
+    ...(when?.to ? { time: { from: when.from, to: when.to } } : localTime ? { time: localTime } : when ? { time: { from: when.from } } : {}),
   } as AdvisorResponse;
 }
 

@@ -173,3 +173,21 @@ d("extremes and two-week activity questions", () => {
     expect(text(r)).toContain("צילומים");
   });
 });
+
+d("rain periods overview and week follow-up", () => {
+  const bs = places.find((p) => p.id === "beit-shemesh") ?? ({} as Place);
+  const place = { cell: bs.cell, name: bs.name, lat: bs.lat, lon: bs.lon, id: bs.id };
+  const deps = { store, ai: null, closed: [] };
+  const head = (r: any) => (r.blocks.find((b: any) => b.type === "headline") as any).text as string;
+  it("'מה פרקי הגשם מעכשיו עד מחר' → all periods until tomorrow evening", async () => {
+    const r = await ask(req("מה פרקי הגשם הצפויים לי מעכשיו עד מחר", { context: { place, compare: [], time: null, layer: null } }), deps);
+    expect(head(r)).toMatch(/עד מחר בערב/);
+    expect(r.time?.to).toBeDefined();
+  });
+  it("'ומה צפוי בשבוע הקרוב?' after a one-day answer → the week, not that day", async () => {
+    const fri = { from: "2026-12-11T05:00:00.000Z", to: "2026-12-11T12:00:00.000Z" };
+    const history = [{ role: "user" as const, text: "אני רוצה לצאת לצילומי חוץ" }, { role: "assistant" as const, text: "הכי מתאים ביום שישי" }];
+    const r = await ask(req("ומה צפוי לי בכללי בשבוע הקרוב ?", { context: { place, compare: [], time: fri, layer: null }, history }), deps);
+    expect(r.blocks.some((b: any) => b.type === "day_cards" && b.dates.length >= 5)).toBe(true);
+  });
+});
