@@ -101,7 +101,8 @@ d("ask – AI path with fake model", () => {
 });
 
 d("week span + activity context (צילומים שבוע הבא)", () => {
-  const bs = places.find((p) => p.id === "beit-shemesh")!;
+  // בלי נתונים (CI) הבלוק מדולג – אבל גוף ה-describe עדיין רץ
+  const bs = places.find((p) => p.id === "beit-shemesh") ?? ({} as Place);
   const place = { cell: bs.cell, name: bs.name, lat: bs.lat, lon: bs.lon, id: bs.id };
   const deps = { store, ai: null, closed: [] };
   const ctx = (time: any = null) => ({ place, compare: [], time, layer: null });
