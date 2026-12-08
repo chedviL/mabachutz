@@ -1,0 +1,36 @@
+{
+  "name": "@mabachutz/mail",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "exports": {
+    ".": "./src/index.ts",
+    "./texts": "./src/texts.ts",
+    "./config": "./src/config.ts",
+    "./contracts": "./src/contracts.ts",
+    "./render": "./src/render/index.ts",
+    "./content": "./src/content/index.ts",
+    "./invite": "./src/invite.ts",
+    "./capacity": "./src/capacity.ts",
+    "./changes": "./src/changes.ts",
+    "./samples": "./src/samples.ts",
+    "./schedule": "./src/schedule.ts",
+    "./calendar": "./src/calendar.ts",
+    "./node": "./src/node/env.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "mail": "tsx scripts/cli.ts",
+    "preview": "tsx scripts/preview.ts",
+    "shots": "tsx scripts/shots.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@mabachutz/core": "*",
+    "@hebcal/core": "^6.17.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@mabachutz/pipeline": "*"
+  }
+}

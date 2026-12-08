@@ -1,0 +1,22 @@
+# Worker של שירות המיילים – תבנית. לא נפרס בלי אישור (docs/mail.md → "הפעלה").
+# מסלול Workers החינמי: 100,000 בקשות ביום; D1 חינמי: 5 מיליון קריאות ו-100,000 כתיבות ביום. אין כאן שום שירות בתשלום.
+name = "mabachutz-mail"
+main = "src/mail/worker.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+MAIL_PROVIDER = "outbox"              # resend רק אחרי שליחת בדיקה מאושרת
+MAIL_FROM = ""                        # shalom@<הדומיין>
+MAIL_SITE_URL = ""                    # https://<הדומיין>
+MAIL_API_URL = ""                     # https://<כתובת ה-Worker>/api
+MAIL_DATA = ""                        # https://<הדומיין>/data/v1
+MAIL_ADMIN_EMAIL = ""                 # הכתובת שמורשית בדף הניהול (Cloudflare Access)
+
+[[d1_databases]]
+binding = "MAIL_DB"
+database_name = "mabachutz-mail"
+database_id = ""                      # wrangler d1 create mabachutz-mail
+
+# סודות – רק דרך: npx wrangler secret put MAIL_SECRET -c wrangler.mail.toml
+#   MAIL_SECRET, RESEND_API_KEY, RESEND_WEBHOOK_SECRET

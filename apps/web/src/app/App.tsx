@@ -8,6 +8,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef } from "react";
 import { AlertBanner } from "../features/alerts/Alerts";
 import { AskField, Chips, EntryAdvisor } from "../features/advisor/AdvisorBar";
 import { Conversation } from "../features/advisor/Conversation";
+import { MailFeature } from "../features/mail/MailFeature";
 import { CompactPlace, hourAt, PlacePanel } from "../features/place/PlacePanel";
 import { PlaceSearch } from "../features/search/PlaceSearch";
 import { Timeline } from "../features/timeline/Timeline";
@@ -148,6 +149,7 @@ export function App() {
       )}
 
       <PlaceSearch />
+      <MailFeature />
     </div>
   );
 }

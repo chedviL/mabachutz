@@ -11,7 +11,9 @@ import { GeminiProvider, buildBrief } from "@mabachutz/advisor";
 import { fileStore } from "@mabachutz/core/node-env/file-store";
 import { geminiKeys, loadEnv } from "@mabachutz/core/node-env";
 import type { Context } from "hono";
+import { mailEnvFromProcess } from "@mabachutz/mail/node";
 import { type DataSource, createApp } from "./app.js";
+import { mailRoutes } from "./mail/routes.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const OUT = join(ROOT, "data/out/v1");
@@ -55,6 +57,16 @@ if (LAB) app.get("/api/lab/brief", async (c) => {
   const b = await buildBrief(store, { place, window: from && to ? { from, to } : null });
   return c.json({ text: b.text, items: b.ids.length, chars: b.text.length });
 });
+
+// שירות המיילים (12א, docs/mail.md): בפיתוח – SQLite מקומי וספק "תיבת יציאה" (לא נשלח כלום). שליחה אמיתית רק עם MAIL_PROVIDER + מפתח
+const mailEnv = await mailEnvFromProcess(ROOT);
+app.route("/api/mail", mailRoutes({
+  env: mailEnv,
+  adminEmail: process.env.MAIL_ADMIN_EMAIL,
+  adminToken: process.env.MAIL_ADMIN_TOKEN,
+  webhookSecret: process.env.RESEND_WEBHOOK_SECRET,
+  lab: LAB ? { testTo: (process.env.MAIL_TEST_TO ?? "").split(",").map((s) => s.trim()).filter(Boolean) } : undefined,
+}));
 
 const PORT = Number(process.env.API_PORT) || 8787;
 serve({ fetch: app.fetch, port: PORT }, () => console.log(`api: http://localhost:${PORT} · AI: ${gemini ? `Gemini (${keys.length} מפתחות · ${gemini.models.join(" ← ")})` : "כבוי (תבניות בלבד)"}${LAB ? " · מעבדה פעילה" : ""}`));

@@ -1,0 +1,101 @@
+/*
+ * שירות המיילים באתר – חלון ההזמנה, הטופס ודף הניהול.
+ * רק טוקנים סמנטיים מ-styles/tokens.css (אותה שפה, אותה אווירה); בלי צבעים קשיחים חוץ מסטטוסים.
+ */
+
+.m-card {
+  position: relative; color: var(--ink); background: var(--glass-strong, var(--surface));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  border: var(--hair) solid color-mix(in oklab, var(--surface) 40%, var(--line));
+  border-radius: var(--r-panel); box-shadow: var(--elev-2);
+}
+.m-card::before { content: ""; position: absolute; inset: 0 0 auto 0; height: var(--band-h, 3px); background: var(--band); border-radius: var(--r-panel) var(--r-panel) 0 0; pointer-events: none; }
+
+/* חלון ההזמנה: מחשב – בפינה, ליד חלון המקום; טלפון – גיליון קטן מלמטה */
+.m-invite { position: absolute; z-index: 45; width: min(392px, calc(100vw - 2rem)); inset-inline-end: 72px; bottom: 118px; max-height: calc(100dvh - 200px); display: flex; flex-direction: column; }
+.m-invite.is-mobile { inset-inline: 8px; width: auto; bottom: max(8px, env(safe-area-inset-bottom)); max-height: 88dvh; border-radius: 24px; }
+.m-scroll { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+
+.m-x { position: absolute; top: 10px; inset-inline-end: 10px; width: 36px; height: 36px; border-radius: 12px; border: 0; background: transparent; color: var(--ink-soft); cursor: pointer; font-size: 18px; display: grid; place-items: center; z-index: 2; }
+.m-x:hover { background: color-mix(in oklab, var(--ink) 7%, transparent); color: var(--ink); }
+
+.m-eyebrow { font-size: 13px; font-weight: 500; letter-spacing: var(--track-label); color: var(--accent); }
+.m-title { font-family: var(--face-display); font-weight: var(--w-title); letter-spacing: var(--track-display); font-size: 24px; line-height: 1.2; margin: 4px 0 6px; }
+.m-body { color: var(--ink-soft); font-size: 15.5px; line-height: 1.55; margin: 0; }
+.m-promise { font-size: 13px; color: var(--ink-faint); margin-top: 10px; }
+
+/* המחשה: מייל קטן – רק HTML/CSS */
+.m-preview { position: relative; margin: 2px 0 14px; padding: 12px 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--elev-1); overflow: hidden; }
+.m-preview::after { content: ""; position: absolute; inset: auto 0 0 0; height: 28px; background: linear-gradient(transparent, var(--surface)); pointer-events: none; }
+.m-preview .from { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-soft); }
+.m-preview .from b { color: var(--ink); font-weight: 600; }
+.m-preview .dot { width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft); display: grid; place-items: center; color: var(--accent); font-size: 12px; }
+.m-preview .subj { font-weight: 600; font-size: 14.5px; margin-top: 6px; }
+.m-preview .line { font-size: 13px; color: var(--ink-soft); }
+.m-preview .bars { display: flex; gap: 6px; margin-top: 8px; align-items: flex-end; height: 34px; }
+.m-preview .bars span { flex: 1; border-radius: 6px 6px 3px 3px; background: linear-gradient(to top, color-mix(in oklab, var(--ramp-t2, var(--accent)) 55%, var(--surface)), color-mix(in oklab, var(--ramp-t4, var(--accent)) 70%, var(--surface))); }
+.m-preview .mail-ic { position: absolute; top: 10px; inset-inline-end: 12px; color: var(--accent); opacity: .8; }
+
+.m-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.m-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 0 20px; border-radius: var(--r-control); border: 0; cursor: pointer; font: inherit; font-size: 16px; font-weight: 600; background: var(--accent); color: var(--on-accent); transition: transform var(--t-fast), opacity var(--t-fast), background var(--t-atm); }
+.m-btn:hover:not(:disabled) { transform: translateY(-1px); }
+.m-btn:disabled { opacity: .5; cursor: default; }
+.m-btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); font-weight: 500; }
+.m-btn.ghost:hover { background: color-mix(in oklab, var(--ink) 5%, transparent); }
+.m-link { background: none; border: 0; padding: 4px 2px; cursor: pointer; font: inherit; font-size: 13.5px; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 3px; }
+.m-link:hover { color: var(--ink); }
+
+/* טופס */
+.m-form { display: grid; gap: 14px; }
+.m-lbl { display: block; font-size: 13.5px; font-weight: 500; color: var(--ink-soft); margin-bottom: 6px; }
+.m-input { width: 100%; min-height: 48px; padding: 0 14px; border-radius: var(--r-control); border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; transition: border-color var(--t-fast), box-shadow var(--t-base) var(--ease-out); }
+.m-input:focus { outline: 0; border-color: var(--accent-line); box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent) 14%, transparent); }
+.m-input[aria-invalid="true"] { border-color: var(--warn-red); }
+.m-input[dir="ltr"] { text-align: left; }
+.m-err { color: var(--warn-red); font-size: 13px; margin-top: 4px; }
+.m-row2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; }
+@media (max-width: 420px) { .m-row2 { grid-template-columns: 1fr; } }
+
+.m-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.m-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: var(--r-chip); background: var(--accent-soft); border: 1px solid var(--accent-line); font-size: 14.5px; }
+.m-chip button { border: 0; background: transparent; color: var(--ink-soft); cursor: pointer; font-size: 14px; padding: 0 2px; }
+.m-chip.add { background: transparent; border-style: dashed; border-color: var(--line-strong); color: var(--ink-soft); cursor: pointer; font: inherit; font-size: 14px; }
+.m-suggest { margin-top: 6px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+.m-suggest button { display: block; width: 100%; text-align: start; padding: 10px 14px; border: 0; background: transparent; font: inherit; color: var(--ink); cursor: pointer; }
+.m-suggest button:hover, .m-suggest button:focus-visible { background: var(--accent-soft); }
+
+.m-kinds { display: grid; gap: 8px; }
+@media (min-width: 640px) { .m-kinds { grid-template-columns: 1fr 1fr; } }
+.m-kind { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: var(--r-card); border: 1px solid var(--line); background: var(--surface); cursor: pointer; transition: border-color var(--t-fast), background var(--t-fast); }
+.m-kind:hover { border-color: var(--accent-line); }
+.m-kind.on { background: var(--accent-soft); border-color: var(--accent-line); }
+.m-kind input { position: absolute; opacity: 0; pointer-events: none; }
+.m-kind .box { flex: none; width: 22px; height: 22px; margin-top: 1px; border-radius: 7px; border: 1.5px solid var(--line-strong); display: grid; place-items: center; color: var(--on-accent); font-size: 14px; transition: background var(--t-fast), border-color var(--t-fast); }
+.m-kind.on .box { background: var(--accent); border-color: var(--accent); }
+.m-kind:has(input:focus-visible) { outline: 2.5px solid var(--focus); outline-offset: 2px; }
+.m-kind b { display: block; font-weight: 600; font-size: 15px; }
+.m-kind small { display: block; color: var(--ink-soft); font-size: 13px; line-height: 1.4; margin-top: 1px; }
+.m-kind.on b { color: var(--ink); }
+.m-kind:not(.on) { opacity: .82; }
+
+.m-more { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 14px; }
+.m-select { min-height: 42px; padding: 0 10px; border-radius: var(--r-control); border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 15px; }
+.m-optrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.m-pills { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.m-pill { min-height: 36px; padding: 0 12px; border-radius: var(--r-chip); border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; }
+.m-pill[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+
+.m-consent { display: flex; gap: 10px; align-items: flex-start; font-size: 14.5px; line-height: 1.5; cursor: pointer; }
+.m-consent input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent); flex: none; }
+.m-note { font-size: 12.5px; color: var(--ink-faint); line-height: 1.5; }
+.m-hp { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.m-done { text-align: center; padding: 8px 4px 4px; }
+.m-done .ic { width: 64px; height: 64px; margin: 4px auto 12px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-size: 28px; }
+
+/* כפתור קבוע בסרגל העליון */
+.m-entry { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 16px; border: 0; cursor: pointer; font: inherit; font-size: 15px; color: var(--ink); background: var(--glass); box-shadow: var(--elev-1); -webkit-backdrop-filter: blur(var(--glass-blur)); backdrop-filter: blur(var(--glass-blur)); }
+.m-entry:hover { background: var(--glass-strong); }
+
+@media (prefers-reduced-motion: reduce) { .m-btn, .m-kind, .m-input { transition: none; } }

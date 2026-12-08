@@ -1,6 +1,7 @@
 /** מסגרת הבמה: סרגל עליון, שכבות ומקרא, פקדי מפה, תפריט ודפי מידע, שורת מצב */
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
+import { MailMenuItem } from "../features/mail/MailFeature";
 import { mapControl } from "../features/map/map-ref";
 import { he } from "../i18n/he";
 import { useData } from "../lib/data";
@@ -138,6 +139,7 @@ function Menu({ onClose }: { onClose: () => void }) {
                     </button>
                   </li>
                 ))}
+                <MailMenuItem onPick={onClose} />
                 <li style={{ borderTop: "1px solid var(--line)" }}>
                   <label className="flex cursor-pointer items-center justify-between gap-3 py-3 text-[16px]">
                     <span>{he.menuItems.simple}</span>

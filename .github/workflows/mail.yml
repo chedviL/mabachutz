@@ -1,0 +1,70 @@
+# שירות המיילים (spec 12א, docs/mail.md): ריצת תזמון ושליחה פעם בשעה.
+# כבוי כברירת מחדל: רץ רק כשמוגדר משתנה המאגר MAIL_ENABLED=1 וגם הסוד MAIL_SECRET.
+# שבת וחג: הקוד עצמו לא שולח (בודק לפני התזמון ושוב לפני כל שליחה) – וגם השומר כאן מדלג.
+# מכסה: השליחה נעצרת לפני מכסת המסלול החינמי של הספק (Budget) – לעולם לא חיוב.
+name: mail
+
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: "ריצה יבשה – רק מחשב מה היה נשלח"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mail
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    if: vars.MAIL_ENABLED == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CI: "true"
+      MAIL_SECRET: ${{ secrets.MAIL_SECRET }}
+      MAIL_PROVIDER: ${{ vars.MAIL_PROVIDER || 'outbox' }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+      MAIL_FROM: ${{ vars.MAIL_FROM }}
+      MAIL_REPLY_TO: ${{ vars.MAIL_REPLY_TO }}
+      MAIL_SITE_URL: ${{ vars.MAIL_SITE_URL }}
+      MAIL_API_URL: ${{ vars.MAIL_API_URL }}
+      MAIL_DATA: ${{ vars.MAIL_DATA || format('https://{0}.github.io/{1}/data/v1', github.repository_owner, github.event.repository.name) }}
+      MAIL_DB: d1
+      CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+      CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
+      CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Shabbat and holiday guard
+        id: guard
+        run: npx tsx scripts/ci/guard.ts
+
+      - name: Dispatch
+        if: steps.guard.outputs.closed != 'true'
+        run: |
+          if [ -z "$MAIL_SECRET" ]; then echo "::warning::MAIL_SECRET missing – skipping"; exit 0; fi
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry }}" = "true" ]; then
+            npm run mail -- dispatch --dry
+          else
+            npm run mail -- dispatch
+          fi
+
+      - name: Status
+        if: always() && steps.guard.outputs.closed != 'true'
+        run: npm run mail -- status || true

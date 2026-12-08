@@ -36,5 +36,6 @@ export default defineConfig({
   plugins: [react(), tailwind(), serveData()],
   server: { port: 5173, proxy },
   preview: { port: 4173, proxy },
-  build: { target: "es2022", chunkSizeWarningLimit: 1200 },
+  // mail.html – דף הקישורים מהמיילים (12א). המעבדות (design-lab, mail-lab) לא נבנות לייצור
+  build: { target: "es2022", chunkSizeWarningLimit: 1200, rollupOptions: { input: { main: resolve(import.meta.dirname, "index.html"), mail: resolve(import.meta.dirname, "mail.html") } } },
 });

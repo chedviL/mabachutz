@@ -24,7 +24,11 @@
     "models:check": "tsx scripts/models.ts gemini-3.5-flash-lite gemini-3.1-flash-lite gemini-3.5-flash",
     "worlds": "npm run worlds --workspace data/pipeline -- && npm run export --workspace tests/advisor-eval",
     "brief": "tsx scripts/brief.ts",
-    "eval": "npm run eval --workspace tests/advisor-eval --"
+    "eval": "npm run eval --workspace tests/advisor-eval --",
+    "mail": "npm run mail --workspace packages/mail --",
+    "mail:lab": "npm run mail-lab --workspace apps/web",
+    "mail:preview": "npm run preview --workspace packages/mail",
+    "mail:shots": "npm run shots --workspace packages/mail"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
